@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <title>Potato AI</title><circle cx="256" cy="270" r="235" fill="#FFF3D1"/><ellipse cx="265" cy="440" rx="190" ry="20" fill="#000" opacity="0.13"/>
+  <defs><clipPath id="p3"><path d="M78 272 C66 178 150 118 252 124 C322 128 360 112 404 138 C458 172 466 252 446 314 C424 384 350 412 258 408 C166 404 90 362 78 272 Z"/></clipPath></defs>
+  <path d="M78 272 C66 178 150 118 252 124 C322 128 360 112 404 138 C458 172 466 252 446 314 C424 384 350 412 258 408 C166 404 90 362 78 272 Z" fill="#E2B072"/>
+  <g clip-path="url(#p3)">
+    <path d="M60 300 C130 410 360 420 470 300 L470 430 L60 430 Z" fill="#C98F50"/>
+    
+  </g>
+  <path d="M78 272 C66 178 150 118 252 124 C322 128 360 112 404 138 C458 172 466 252 446 314 C424 384 350 412 258 408 C166 404 90 362 78 272 Z" fill="none" stroke="#6A4423" stroke-width="9" stroke-linejoin="round"/><path d="M112 230 C130 180 175 150 225 145" fill="none" stroke="#F3D3A0" stroke-width="11" stroke-linecap="round"/><circle cx="100" cy="265" r="6" fill="#F3D3A0"/><path d="M101 320 Q110 327 119 320" fill="none" stroke="#9C6833" stroke-width="4" stroke-linecap="round"/><circle cx="110" cy="321" r="2.6" fill="#9C6833"/><path d="M431 300 Q440 307 449 300" fill="none" stroke="#9C6833" stroke-width="4" stroke-linecap="round"/><circle cx="440" cy="301" r="2.6" fill="#9C6833"/><path d="M191 390 Q200 397 209 390" fill="none" stroke="#9C6833" stroke-width="4" stroke-linecap="round"/><circle cx="200" cy="391" r="2.6" fill="#9C6833"/>
+  <ellipse cx="185" cy="190" rx="13" ry="16" fill="#2B1607"/><circle cx="190" cy="184" r="5" fill="#fff"/>
+  <ellipse cx="345" cy="185" rx="13" ry="16" fill="#2B1607"/><circle cx="350" cy="179" r="5" fill="#fff"/>
+  <ellipse cx="148" cy="222" rx="20" ry="10" fill="#F2877A" opacity="0.65"/>
+  <ellipse cx="382" cy="216" rx="20" ry="10" fill="#F2877A" opacity="0.65"/>
+  <path d="M250 200 Q265 214 280 198" fill="none" stroke="#2B1607" stroke-width="7" stroke-linecap="round"/>
+  <path d="M262 126 C255 96 270 76 292 72 C295 96 282 116 262 126 Z" fill="#7CC36A" stroke="#6A4423" stroke-width="5" stroke-linejoin="round"/>
+  <defs><clipPath id="l3"><path d="M150 335 L205 170 L262 170 L317 335 L267 335 L256 300 L211 300 L200 335 Z M222 262 L245 262 L233.5 222 Z M338 170 L392 170 L392 335 L338 335 Z" clip-rule="evenodd" transform="translate(262 300) scale(0.6) rotate(-6) translate(-270 -252)"/></clipPath></defs>
+  <g transform="translate(262 300) scale(0.6) rotate(-6) translate(-270 -252)"><path d="M150 335 L205 170 L262 170 L317 335 L267 335 L256 300 L211 300 L200 335 Z M222 262 L245 262 L233.5 222 Z M338 170 L392 170 L392 335 L338 335 Z" fill="#EBC864" fill-rule="evenodd"/></g>
+  <g clip-path="url(#l3)"><g transform="translate(262 300) scale(0.6) rotate(-6) translate(-270 -252)">
+    <path d="M150 335 L205 170 L262 170 L317 335 L267 335 L256 300 L211 300 L200 335 Z M222 262 L245 262 L233.5 222 Z M338 170 L392 170 L392 335 L338 335 Z" fill="#FFF0B8" fill-rule="evenodd" transform="translate(4 7)"/>
+  </g></g>
+  <g transform="translate(262 300) scale(0.6) rotate(-6) translate(-270 -252)"><path d="M150 335 L205 170 L262 170 L317 335 L267 335 L256 300 L211 300 L200 335 Z M222 262 L245 262 L233.5 222 Z M338 170 L392 170 L392 335 L338 335 Z" fill="none" fill-rule="evenodd" stroke="#6A4423" stroke-width="6" stroke-linejoin="round"/>
+    <path d="M168 322 L214 184 M350 186 L350 322" fill="none" stroke="#FFFBE6" stroke-width="5" stroke-linecap="round" opacity="0.9"/>
+  </g>
+</svg>
