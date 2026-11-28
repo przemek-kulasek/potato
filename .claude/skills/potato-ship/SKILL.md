@@ -19,14 +19,15 @@ Finish the work: record it as done, keep the lessons, and hand it over through g
 2. **Branch.** `git branch --show-current`. On the default branch: stop and say `On <branch>. Run /potato-implement or create a branch first.` Commit to the default branch only if the user said so explicitly in this conversation.
 3. **Lessons.** Read the record file's Decision log, Surprises and Review. Pick only what a future session would get wrong without it (a missed command, a trap, a convention). Propose the exact CLAUDE.md lines (potato-context rules: short, verifiable, under 200 lines). Nothing worth keeping: skip silently. Else one `AskUserQuestion`: `Add these` / `Skip`.
 4. **Done.** Set the spec (or `fix.md`) header to `Status: Done · ... · Done: <today>`.
-5. **Commit?** Show `git status --short` and a proposed message (imperative subject under 72 characters, a body that names the folder and lists the requirements met). One `AskUserQuestion`: `Commit` / `Stop here`. Stage the files by name, never `git add -A` (secrets and junk get in that way). Follow the repo's commit message conventions.
+5. **Commit?** Follow `${CLAUDE_SKILL_DIR}/../potato-commit/SKILL.md` (Conventional Commits, no AI attribution, files staged by name, its `Commit` / `Edit` / `Copy only` question; `Copy only` counts as stop here). Use the spec's Why for the body and add `Refs: specs/NNN-slug`.
 6. **Push?** One `AskUserQuestion`: `Push <branch> to <remote>` / `Stop here`. Push with `-u`.
-7. **PR?** Show the title and body: summary from the spec's Why, the evidence table from Outcome, the review verdict, and a link to the spec folder. One `AskUserQuestion`: `Open PR` / `Open as draft` / `Stop here`. Use `gh pr create`. Already has a PR: say so and skip.
+7. **PR?** Show the title (the commit subject) and body: summary from the spec's Why, the evidence table from Outcome, the review verdict, and a link to the spec folder. One `AskUserQuestion`: `Open PR` / `Open as draft` / `Stop here`. Use `gh pr create`. Already has a PR: say so and skip.
 8. Reply in one line: what was done (Done, commit hash, PR URL) and what was skipped.
 
 ## Rules
 
 - Ask before every commit, push and PR. "Stop here" ends the skill with the work so far kept.
 - Never merge, force-push, rebase or delete branches.
+- No AI attribution in commits or PRs (no `Co-Authored-By`, no `Generated with`).
 - Never commit to the default branch unless the user said so.
 - A git or gh error: show it and stop. Don't retry with different flags.

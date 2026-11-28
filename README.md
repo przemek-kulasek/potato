@@ -70,6 +70,7 @@ python3 .claude/skills/potato-spec/scripts/spectool.py find
 
 | Skill | What it does |
 |---|---|
+| `/potato-commit` | Writes a Conventional Commits message for your changes and commits after you approve. No AI co-author. |
 | `/potato-format-md` | Reformats Markdown files for readability without changing the content. |
 | `/potato-language` | Proofreads text and fixes its style. |
 
