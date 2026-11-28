@@ -1,0 +1,31 @@
+# potato
+
+A toolset for agentic development, built as Claude Code skills. It targets AI-for-SDLC level L3 now (multi-file work, a human approves exceptions) and L4/L5 later (see README).
+
+## Layout
+
+- `.claude/skills/<name>/SKILL.md`: one skill per folder, all named `potato-*`. Templates sit next to SKILL.md, helper scripts in `scripts/`.
+- `specs/NNN-slug/`: research.md, spec.md, plan.md per feature; `specs/NNN-fix-slug/fix.md` per fix. Flow: context, research, spec, plan, implement, review, ship (fix is the short path).
+
+## Commands
+
+- Syntax check all helper scripts: `python3 -m py_compile .claude/skills/*/scripts/*.py`
+- Check a spec: `python3 .claude/skills/potato-spec/scripts/spectool.py check specs/NNN-slug/spec.md`
+- Each script prints its usage when run with no arguments.
+- There is no test suite yet. Test scripts against sample files in a scratch directory, not in this repo.
+
+## Conventions
+
+- Skill frontmatter: `name`, a `description` that says what it does and when to use it (trigger words), `argument-hint`, `allowed-tools` (as narrow as the skill allows).
+- Skill bodies are short and imperative: `## Steps` (numbered), then tables or `## Rules`. Every line must change the agent's behaviour; cut the rest.
+- Questions to the user go through one `AskUserQuestion` per round, recommended option first.
+- Skills end with a one-line reply. Flow skills name the next one: `Next: /potato-<skill> specs/NNN-slug`.
+- Helper scripts: Python 3 standard library only, one file, usage in the module docstring, called as `python3 ${CLAUDE_SKILL_DIR}/scripts/<tool>.py`.
+- Text style: plain English, short sentences, no em dashes, no buzzwords (potato-language checks this).
+- New or renamed skill: update the Skills table in README.md, in run order.
+
+## Boundaries
+
+- Always: keep skills tool-agnostic where possible; the files they write are plain Markdown that any agent can read.
+- Ask first: changing the spec or plan format, since `spectool.py check` and every flow skill depend on it.
+- Never: commit or push unless asked; commit to `main` unless explicitly told to; add third-party dependencies to helper scripts.

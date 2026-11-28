@@ -17,3 +17,62 @@ The AI for SDLC levels are:
 | L5 | Fully autonomous development team that works without human intervention |
 
 We want to support all levels. The end goal is to use this software as a Dark Factory that builds software for us.
+
+## Spec-driven flow
+
+Build features in small, reviewable steps. Each step writes a Markdown file into `specs/NNN-slug/`, and the next step reads it, so every step can start in a fresh session without losing context. A human approves the spec and the plan, decides how to handle review findings, and confirms every git step.
+
+| # | Skill | What it does | Output |
+|---|---|---|---|
+| 1 | `/potato-context` | Writes a short CLAUDE.md with what the code doesn't show. Once per project. | `CLAUDE.md` |
+| 2 | `/potato-research` | Researches documents, the codebase or the web, with a source for every finding. | `research.md` |
+| 3 | `/potato-spec` | Asks questions until the spec is complete (WHAT and WHY), then asks for approval. | `spec.md` |
+| 4 | `/potato-plan` | Splits the spec into small, checkable steps, then asks for approval. | `plan.md` |
+| 5 | `/potato-implement` | Builds the plan on a feature branch and proves every requirement. | Code, `plan.md` |
+| 6 | `/potato-review` | Rechecks the work against the spec and finds bugs. | Review in `plan.md` |
+| 7 | `/potato-ship` | Marks the work done, saves lessons to CLAUDE.md, commits, pushes and opens a PR. | Commit, PR |
+
+Research is optional. Each skill ends by naming the next one, for example `Next: /potato-plan specs/003-login`.
+
+### Bugs and small changes
+
+`/potato-fix` reproduces the problem, writes `specs/NNN-fix-slug/fix.md`, adds a failing test and fixes the root cause on a `fix/` branch. Then run `/potato-ship`, with `/potato-review` first for risky fixes. When a fix turns out to be bigger, it sends you to `/potato-spec`.
+
+### Example
+
+```text
+/potato-spec Users can export the orders table to CSV
+/potato-plan specs/004-export-orders-csv
+/potato-implement specs/004-export-orders-csv
+/potato-review specs/004-export-orders-csv
+/potato-ship specs/004-export-orders-csv
+```
+
+### Files
+
+```text
+specs/
+  004-export-orders-csv/
+    research.md   findings with sources (optional)
+    spec.md       stories, EARS requirements (R1...), Given/When/Then, success criteria
+    plan.md       steps linked to R1..., progress, decisions, outcome, review
+  005-fix-empty-export-crash/
+    fix.md        current vs expected behaviour, cause, test, evidence
+```
+
+Status lines in the files gate the flow: `Draft` → `Approved` → `Done`. List all features and their status with:
+
+```sh
+python3 .claude/skills/potato-spec/scripts/spectool.py find
+```
+
+## Helpers
+
+| Skill | What it does |
+|---|---|
+| `/potato-format-md` | Reformats Markdown files for readability without changing the content. |
+| `/potato-language` | Proofreads text and fixes its style. |
+
+## Install
+
+The skills live in `.claude/skills/`. To use them in another project, copy or symlink the `potato-*` folders into that project's `.claude/skills/`, or into `~/.claude/skills/` for all your projects. Copy all the flow skills together, since they share the helper script in `potato-spec/scripts/`. Requires Python 3 (standard library only) and, for PRs, the GitHub CLI `gh`.

@@ -1,0 +1,48 @@
+---
+name: potato-review
+description: Independently review an implemented feature or fix (specs/NNN-slug) against its spec, plan or fix file. Reruns the validation, checks the evidence for every requirement, finds real bugs and scope creep, and records a verdict in the plan. Use when the user wants to review, verify, audit or check implemented work before shipping.
+argument-hint: <specs/NNN-slug>
+allowed-tools: Bash, Read, Edit, Write, Glob, Grep, AskUserQuestion, Agent
+---
+
+# potato-review
+
+Judge the work as an outsider: does the code do what the spec says, is the evidence real, and are there bugs? Run in a fresh session, not the one that wrote the code.
+
+`T` = `python3 ${CLAUDE_SKILL_DIR}/../potato-spec/scripts/spectool.py`. Record file `R` = `plan.md` for a feature, `fix.md` for a fix.
+
+## Steps
+
+1. **Gate.** Folder from the argument, else `T find`. Feature: `plan.md` Outcome filled in. Fix: `fix.md` Evidence filled in. If not, name the skill to run first and stop.
+2. **Read.** CLAUDE.md, `spec.md` (or `fix.md`), `plan.md`, and the diff: `git diff $(git merge-base HEAD <default branch>)` plus uncommitted changes. The default branch is from `git symbolic-ref refs/remotes/origin/HEAD`, else `main`.
+3. **Rerun the proof.** Run every Validation command (fix: the test from `fix.md` and the full test suite). Record what each one actually prints.
+4. **Check the spec.** For each `R#` and `SC#` (fix: expected behaviour): find the test or evidence and read it. Does it really test that behaviour, or only touch it? Missing or weak evidence is a finding.
+5. **Check the code.** Read the diff for real problems only:
+   - bugs: wrong logic, unhandled errors or edge cases from the spec, broken existing behaviour
+   - security: injection, secrets, unsafe input handling
+   - scope: changes the plan or spec didn't ask for
+   - weakened tests: skipped, deleted or loosened assertions
+   No style or taste comments. For a large diff, split it by area with `Agent`.
+6. **Record.** Add or replace `## Review` at the end of `R`:
+
+   ```
+   ## Review
+
+   Date: <YYYY-MM-DD> · Verdict: Pass | Changes needed
+
+   | # | Severity | Where | Req | Finding |
+   |---|---|---|---|---|
+   | F1 | high | `path:line` | R2 | what is wrong and how it shows |
+   ```
+
+   Severity: `high` (requirement not met, bug, security), `medium` (weak evidence, scope creep), `low` (worth fixing, not blocking). Any high or medium means `Changes needed`. No findings: write `No findings.`
+7. **Decide.** Pass: reply in one line with `Next: /potato-ship specs/NNN-slug`. Changes needed: show the findings table and ask one `AskUserQuestion`:
+   - `Hand to implement (Recommended)`: add each finding as a new `- [ ]` step in `plan.md` Steps (`**S#** (review F1): ...`), reply `Next: /potato-implement specs/NNN-slug, then /potato-review again`. The plan stays approved: these steps came from your choice.
+   - `Fix now`: fix in this session, rerun steps 3-5, update the table (`fixed` per finding) and the verdict, and note under Review that the reviewer fixed them.
+   - `Accept as is`: set `Verdict: Pass`, and log each accepted finding with your reason under Review.
+
+## Rules
+
+- Evidence is a command you ran in this session and its output. Never trust the Outcome table without checking.
+- Every finding names where it is and how it shows. No finding without proof.
+- Don't change code unless the user picked `Fix now`.
