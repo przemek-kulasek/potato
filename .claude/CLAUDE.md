@@ -22,10 +22,11 @@ A toolset for agentic development, built as Claude Code skills. It targets AI-fo
 - Skills end with a one-line reply. Flow skills name the next one: `Next: /potato-<skill> specs/NNN-slug`.
 - Helper scripts: Python 3 standard library only, one file, usage in the module docstring, called as `python3 ${CLAUDE_SKILL_DIR}/scripts/<tool>.py`.
 - Text style: plain English, short sentences, no em dashes, no buzzwords (potato-language checks this).
-- New or renamed skill: update the Skills table in README.md, in run order.
+- New or renamed skill: update README.md (flow skills in the "Spec-driven flow" table in run order, others under "Helpers").
+- Commits: Conventional Commits (`feat(skills): ...`), imperative, no AI attribution. Use `/potato-commit`.
 
 ## Boundaries
 
 - Always: keep skills tool-agnostic where possible; the files they write are plain Markdown that any agent can read.
 - Ask first: changing the spec or plan format, since `spectool.py check` and every flow skill depend on it.
-- Never: commit or push unless asked; commit to `main` unless explicitly told to; add third-party dependencies to helper scripts.
+- Never: commit or push unless asked; commit to `main` unless explicitly told to (`.claude/hooks/guard-main.py` asks for confirmation); add third-party dependencies to helper scripts.
