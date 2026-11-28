@@ -1,11 +1,11 @@
 ---
-name: format-md
+name: potato-format-md
 description: Reformat Markdown files into well-structured, readable Markdown (tables, numbered/task lists, callouts, code blocks, inline code, proper headings) without changing the content. Use when the user asks to format, prettify, clean up or structure a .md file.
 argument-hint: <file.md> [more files...]
 allowed-tools: Bash(python3 *), Read, Edit, Write, AskUserQuestion
 ---
 
-# format-md
+# potato-format-md
 
 Make Markdown files read well. Change the presentation, never the meaning. Work fully automatically.
 

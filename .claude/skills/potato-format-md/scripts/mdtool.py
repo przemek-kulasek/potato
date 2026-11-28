@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""format-md helper: normalize a Markdown file in place and print restructuring candidates.
+"""potato-format-md helper: normalize a Markdown file in place and print restructuring candidates.
 
 Usage: mdtool.py FILE [FILE...]   (stdlib only)
 """
