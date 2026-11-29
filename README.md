@@ -38,6 +38,14 @@ Research is optional. Each skill ends by naming the next one, for example `Next:
 
 `/potato-fix` reproduces the problem, writes `specs/NNN-fix-slug/fix.md`, adds a failing test and fixes the root cause on a `fix/` branch. Then run `/potato-ship`, with `/potato-review` first for risky fixes. When a fix turns out to be bigger, it sends you to `/potato-spec`.
 
+### Hands-off implement and review
+
+`/potato-flow specs/NNN-slug` is a Claude Code dynamic workflow that replaces steps 5 and 6. It runs `/potato-implement`, then `/potato-review`, each in a fresh agent, in the background. When the review says `Changes needed`, the findings go back to implement and the loop runs again, up to 2 rounds (`--rounds N` to change). For a fix it runs the review only.
+
+It stops and tells you the next step when the spec or plan is not approved, a step needs your answer, a step changes nothing, the round limit is reached, or the review passes (`Next: /potato-ship`). When an agent needs a permission you haven't granted, the run pauses and asks you. It never commits, pushes or ships. Watch it with `/workflows`.
+
+On the Pro plan, turn on dynamic workflows in `/config` first.
+
 ### Example
 
 ```text
@@ -76,4 +84,4 @@ python3 .claude/skills/potato-spec/scripts/spectool.py find
 
 ## Install
 
-The skills live in `.claude/skills/`. To use them in another project, copy or symlink the `potato-*` folders into that project's `.claude/skills/`, or into `~/.claude/skills/` for all your projects. Copy all the flow skills together, since they share the helper script in `potato-spec/scripts/`. Requires Python 3 (standard library only) and, for PRs, the GitHub CLI `gh`.
+The skills live in `.claude/skills/`. To use them in another project, copy or symlink the `potato-*` folders into that project's `.claude/skills/`, or into `~/.claude/skills/` for all your projects. Copy all the flow skills together, since they share the helper script in `potato-spec/scripts/`. For `/potato-flow`, also copy `.claude/workflows/potato-flow.js` and the `spectool.py` allow rule from `.claude/settings.json`. Requires Python 3 (standard library only) and, for PRs, the GitHub CLI `gh`.

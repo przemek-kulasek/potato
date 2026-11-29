@@ -6,6 +6,11 @@ Usage (stdlib only):
                                                 number, print its path
   spectool.py find [QUERY] [--root DIR]         list folders (filtered by QUERY) with spec/plan/review/fix status
   spectool.py check SPEC.md              list what is still missing; exit 0 when the spec is complete
+  spectool.py state FOLDER [--reviews N] [--rounds N]
+                                         print the folder's status and the next potato-flow step as JSON
+                                         (action "run" with step implement/review, or "stop" with message
+                                         and next); --reviews = review runs so far (0), --rounds = limit (2);
+                                         exit 2 when FOLDER has no spec.md, plan.md or fix.md
 
 check rules:
   - no [NEEDS CLARIFICATION: ...] markers and no <placeholders> left (HTML comments and code are ignored)
@@ -14,6 +19,8 @@ check rules:
   - every user story (### USn ... (Pn)) has at least one Given/When/Then line
   - every requirement is "- **Rn**: <EARS>" with a unique id, EARS = THE/WHEN/WHILE/IF/WHERE ... SHALL ...
 """
+import hashlib
+import json
 import os
 import re
 import sys
@@ -28,7 +35,8 @@ EARS_RE = re.compile(r"^(THE|WHEN|WHILE|IF|WHERE)\b.*\bSHALL\b")
 STORY_RE = re.compile(r"^###\s+US\d+\b.*\(P\d\)")
 GWT_RE = re.compile(r"\bgiven\b.*\bwhen\b.*\bthen\b", re.I)
 STATUS_RE = re.compile(r"^Status:\s*(\w+)", re.M)
-VERDICT_RE = re.compile(r"^Verdict:\s*(\w+)", re.M)
+VERDICT_RE = re.compile(r"\bVerdict:\s*(\w+)")
+OPEN_STEP_RE = re.compile(r"^\s*-\s*\[ \]\s*\*\*S\d+", re.M)
 
 
 def arg(flag, default):
@@ -68,6 +76,77 @@ def status(path, regex=STATUS_RE):
     return m.group(1) if m else "?"
 
 
+def section(text, name):
+    """Body of '## name' without HTML comments, stripped; "" when missing."""
+    m = re.search(rf"^##\s+{re.escape(name)}\s*$(.*?)(?=^##\s|\Z)", text, re.M | re.S)
+    return re.sub(r"<!--.*?-->", "", m.group(1), flags=re.S).strip() if m else ""
+
+
+def verdict(path):
+    """Review verdict from the '## Review' section: Pass, Changes, '?' (no verdict) or '-' (no file)."""
+    if not os.path.isfile(path):
+        return "-"
+    with open(path, encoding="utf-8") as f:
+        m = VERDICT_RE.search(section(f.read(), "Review"))
+    return m.group(1) if m else "?"
+
+
+def state(folder, reviews=0, rounds=2):
+    """Status of a feature or fix folder plus the next potato-flow step."""
+    fix_path = os.path.join(folder, "fix.md")
+    kind = "fix" if os.path.isfile(fix_path) else "feature"
+    path = fix_path if kind == "fix" else os.path.join(folder, "plan.md")
+    text = ""
+    if os.path.isfile(path):
+        with open(path, encoding="utf-8") as f:
+            text = f.read()
+    findings = [line for line in section(text, "Review").splitlines() if line.startswith("| F")]
+    st = {"kind": kind, "spec": status(os.path.join(folder, "spec.md")), "plan": status(os.path.join(folder, "plan.md")),
+          "fix": status(fix_path), "open": None, "outcome": None, "evidence": None, "verdict": verdict(path),
+          "findings": [], "hash": hashlib.sha256(text.encode()).hexdigest(),
+          "action": "stop", "step": "", "message": "", "next": ""}
+    ship = ("Review passed.", f"Next: /potato-ship {folder}")
+
+    def stop(message, next_line, rows=False):
+        st.update(message=message, next=next_line, findings=findings if rows else [])
+        return st
+
+    def run(step):
+        st.update(action="run", step=step)
+        return st
+
+    if kind == "fix":
+        evidence = section(text, "Evidence")
+        st["evidence"] = bool(evidence) and not PLACEHOLDER_RE.search(evidence)
+        if st["fix"] == "Done":
+            return stop("Already shipped.", "Next: nothing to do, the fix is Done.")
+        if not st["evidence"]:
+            return stop("The fix has no evidence yet.", f"Next: run /potato-fix {folder} first")
+        if st["verdict"] == "Pass":
+            return stop(*ship)
+        if st["verdict"] == "Changes" and reviews >= 1:
+            return stop("The review found problems in the fix.", f"Next: /potato-fix {folder}", rows=True)
+        return run("review")
+    outcome = section(text, "Outcome")
+    st["open"] = len(OPEN_STEP_RE.findall(section(text, "Steps")))
+    st["outcome"] = bool(outcome) and outcome != "Not started."
+    if st["spec"] == "Done":
+        return stop("Already shipped.", "Next: nothing to do, the spec is Done.")
+    if st["spec"] != "Approved":
+        return stop("Spec not approved.", f"Next: run /potato-spec {folder} first")
+    if st["plan"] != "Approved":
+        return stop("Plan not approved.", f"Next: run /potato-plan {folder} first")
+    if st["verdict"] == "Pass":
+        return stop(*ship)
+    if st["verdict"] == "Changes" and reviews >= rounds:
+        return stop(f"Round limit ({rounds}) reached without a pass.",
+                    f"Next: /potato-flow {folder} for more rounds, or /potato-review {folder} to decide on the findings",
+                    rows=True)
+    if st["open"] or not st["outcome"]:
+        return run("implement")
+    return run("review")
+
+
 def find(query, root):
     words = slugify(query).split("-") if query else []
     for d in folders(root):
@@ -78,7 +157,7 @@ def find(query, root):
                 continue
             plan = os.path.join(p, "plan.md")
             print(f"{p}  spec:{status(os.path.join(p, 'spec.md'))}  plan:{status(plan)}"
-                  f"  review:{status(plan, VERDICT_RE)}")
+                  f"  review:{verdict(plan)}")
 
 
 def content_lines(text):
@@ -165,7 +244,9 @@ def main():
     fix = "--fix" in sys.argv
     if fix:
         sys.argv.remove("--fix")
-    if len(sys.argv) < 2 or sys.argv[1] not in ("new", "find", "check"):
+    reviews = int(arg("--reviews", "0"))
+    rounds = int(arg("--rounds", "2"))
+    if len(sys.argv) < 2 or sys.argv[1] not in ("new", "find", "check", "state"):
         print(__doc__)
         return 2
     cmd, rest = sys.argv[1], sys.argv[2:]
@@ -175,6 +256,13 @@ def main():
         find(" ".join(rest), root)
     elif cmd == "check" and rest:
         return check(rest[0])
+    elif cmd == "state" and rest:
+        folder = os.path.normpath(rest[0])
+        if not any(os.path.isfile(os.path.join(folder, f)) for f in ("spec.md", "plan.md", "fix.md")):
+            print(json.dumps({"action": "stop", "message": f"{folder} has no spec.md, plan.md or fix.md.",
+                              "next": "Next: check the folder name (python3 spectool.py find)"}))
+            return 2
+        print(json.dumps(state(folder, reviews, rounds)))
     else:
         print(__doc__)
         return 2
