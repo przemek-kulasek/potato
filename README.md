@@ -82,8 +82,10 @@ python3 .claude/skills/potato-spec/scripts/spectool.py find
 | `/potato-format-md` | Reformats Markdown files for readability without changing the content. |
 | `/potato-language` | Proofreads text and fixes its style. |
 
+**Code rules.** `.claude/rules/` holds path-scoped rules that Claude Code loads when it works on a matching file: `clean-code.md` for every code file (CSS and HTML included), plus one file each for C#, Blazor, Python, Rust, JavaScript, TypeScript, React, CSS, HTML, SQL and shell. Each file lists its sources. `/potato-review` reports rule violations in changed lines. Your project's CLAUDE.md and linter config win over these rules.
+
 **Terse replies.** The `potato` output style (`.claude/output-styles/potato.md`) is on by default in this project. Replies start with the answer and skip greetings, recaps and closing offers. Code, commands and errors stay exact, and warnings and questions stay in full sentences. Turn it off with `/output-style default`.
 
 ## Install
 
-The skills live in `.claude/skills/`. To use them in another project, copy or symlink the `potato-*` folders into that project's `.claude/skills/`, or into `~/.claude/skills/` for all your projects. Copy all the flow skills together, since they share the helper script in `potato-spec/scripts/`. For `/potato-flow`, also copy `.claude/workflows/potato-flow.js` and the `spectool.py` allow rule from `.claude/settings.json`. For terse replies, copy `.claude/output-styles/potato.md` and add `"outputStyle": "potato"` to that project's `.claude/settings.json`. Requires Python 3 (standard library only) and, for PRs, the GitHub CLI `gh`.
+The skills live in `.claude/skills/`. To use them in another project, copy or symlink the `potato-*` folders into that project's `.claude/skills/`, or into `~/.claude/skills/` for all your projects. Copy all the flow skills together, since they share the helper script in `potato-spec/scripts/`. For `/potato-flow`, also copy `.claude/workflows/potato-flow.js` and the `spectool.py` allow rule from `.claude/settings.json`. For the code rules, copy `.claude/rules/` into that project's `.claude/rules/`. For terse replies, copy `.claude/output-styles/potato.md` and add `"outputStyle": "potato"` to that project's `.claude/settings.json`. Requires Python 3 (standard library only) and, for PRs, the GitHub CLI `gh`.
