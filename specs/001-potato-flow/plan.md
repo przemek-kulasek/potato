@@ -131,3 +131,23 @@ Delivered: `/potato-flow specs/NNN-slug [--rounds N]`, a dynamic workflow in `.c
 | SC5 | `$S/e2e` 1 commit before and after; `git log main..HEAD` = 0 here | pass |
 
 Left: the `Changes needed` loop (R5, R9) was proved with the harness only, not with a real failing review. Narrowing `allowed-tools` in potato-implement and potato-review is a separate change.
+
+## Review
+
+Date: 2026-12-05 · Verdict: Pass
+
+Reviewed commit `ae9a11b` (already on `main`, so the diff against the merge base is empty). The scratch `test_state.py` and `harness.mjs` from implement were gone, so the reviewer rebuilt equivalents in its own scratchpad and ran them:
+
+- `python3 -m py_compile .claude/skills/*/scripts/*.py` → exit 0.
+- `node --check .claude/workflows/potato-flow.js` → exit 0.
+- State fixtures (16 cases: draft spec, draft plan, no plan, Done, open steps, no Outcome, Outcome filled, Pass with `Verdict: Pass` also in prose, `Changes needed` with open steps / handled / at the limit / `--rounds 1`, fix without evidence, fix with evidence, fix Pass, fix `Changes needed`) → all `ok`; the limit case returns the `| F1` row; `state specs/nope` exits 2.
+- `spectool.py find` on fixtures → `review:Pass` and `review:Changes`; on this repo → `review:?` before this review.
+- Workflow harness with fake `args`, `log`, `agent` (13 scenarios: pass, two rounds, `--rounds` as string and object, findings at the limit, question, failed, stopped status and step agents, unchanged hash, gate stop, no folder, step cap) → `all scenarios passed`. Step prompts name the skill and folder, `Hand to implement` and the never-commit rule.
+- This review itself ran as the review step of a live `/potato-flow` run, in its own agent through the Skill tool (R3, R4 in practice).
+
+| # | Severity | Where | Req | Finding |
+|---|---|---|---|---|
+| F1 | low | `.claude/workflows/potato-flow.js:79` | R16 | With no folder the run ends on `Usage: /potato-flow specs/NNN-slug [--rounds N]`, not a `Next:` line (harness `no folder`: last log is the usage line). The usage line is still the right next action. |
+| F2 | low | `.claude/hooks/potato-banner.py`, `.claude/rules/*.md`, `.claude/settings.json` SessionStart | - | The feature commit also adds a banner hook and 13 rule files that no plan step asks for. They are named in the commit message, so they look deliberate, but they are outside this feature. |
+| F3 | low | plan.md Validation | SC1, SC4 | The e2e evidence (S5) and the original unit and harness files lived only in a scratchpad that no longer exists, so the Validation commands can't be rerun as written. The reviewer's rebuilt checks cover the same logic; the interactive e2e was not rerun. |
+| F4 | low | plan.md Outcome | R5, R9 | The `Changes needed` loop is proved with fakes only (as Outcome says). The first real review that ends in `Changes needed` will be the true test. |
