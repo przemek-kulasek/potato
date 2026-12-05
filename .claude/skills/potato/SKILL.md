@@ -30,8 +30,6 @@ Route the user to the right potato step and run it. Decide the step yourself; as
 | Feature | one capability with new behaviour, needs a spec | potato-spec `<text>` |
 | Fix | a bug, error, regression, or a change that fits one sentence and a test | potato-fix `<text>` |
 
-potato-idea missing (`ls ${CLAUDE_SKILL_DIR}/../potato-idea`): say it is not built yet, suggest splitting the idea into features, and offer potato-spec for the first one.
-
 ## Levels
 
 | Level | Implement and review | Approvals and questions after the interview |

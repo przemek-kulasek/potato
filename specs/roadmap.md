@@ -31,3 +31,7 @@ Build in this order. Each line is one spec folder.
 | 6 | Status board | `specs/007-status-board` | 3, 4 |
 
 Also: ship `specs/001-potato-flow` (implemented, review passed, not marked Done).
+
+## Out of scope
+
+- Effort or time estimates (spec 005).

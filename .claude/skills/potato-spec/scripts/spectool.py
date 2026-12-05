@@ -17,7 +17,13 @@ Usage (stdlib only):
                                          print the command for the folder's next step (or "done"); with no
                                          folder, one line per unfinished folder ("specs/NNN-slug  status  next")
                                          or "nothing open"; --level overrides the stored level for this run;
-                                         exit 2 when the folder does not exist
+                                         exit 2 when the folder does not exist; a folder with only brief.md
+                                         and/or research.md goes to the spec step
+  spectool.py roadmap [--check] [--root DIR]
+                                         print specs/roadmap.md as JSON {status, product, features: [{n, title,
+                                         folder, needs, state}]}; state = backlog (no approved spec), plan,
+                                         implement, review, ship or done; with --check, list format problems
+                                         instead and exit 0 when there are none, 1 when there are some
 
 check rules:
   - no [NEEDS CLARIFICATION: ...] markers and no <placeholders> left (HTML comments and code are ignored)
@@ -270,6 +276,105 @@ def next_cmd(target, root, level):
     return 0
 
 
+ROW_RE = re.compile(r"^\|(.*)\|\s*$")
+
+
+def roadmap_state(folder):
+    """Where a roadmap feature stands: backlog, plan, implement, review, ship or done."""
+    if not os.path.isdir(folder):
+        return "backlog"
+    st = state(folder)
+    if st["spec"] == "Done":
+        return "done"
+    if st["spec"] != "Approved":
+        return "backlog"
+    if st["plan"] != "Approved":
+        return "plan"
+    if st["verdict"] == "Pass":
+        return "ship"
+    if st["verdict"] == "Changes" or st["open"] or not st["outcome"]:
+        return "implement"
+    return "review"
+
+
+def parse_roadmap(root):
+    """(data, problems) for specs/roadmap.md; data is None when the file is missing."""
+    path = os.path.join(root, "specs", "roadmap.md")
+    if not os.path.isfile(path):
+        return None, [f"{path}: missing (write it with /potato-idea)"]
+    with open(path, encoding="utf-8") as f:
+        text = f.read()
+    problems = []
+    m = STATUS_RE.search(text)
+    if not m:
+        problems.append("missing 'Status:' line under the title")
+    title = re.search(r"^#\s+(?:Roadmap:\s*)?(.+?)\s*$", text, re.M)
+    for name in ("Product", "Decisions", "Features", "Out of scope"):
+        if not re.search(rf"^##\s+{re.escape(name)}\s*$", text, re.M):
+            problems.append(f"missing section '## {name}'")
+    rows = []
+    for line in section(text, "Features").splitlines():
+        r = ROW_RE.match(line.strip())
+        if not r:
+            continue
+        cells = [c.strip().strip("`").strip() for c in r.group(1).split("|")]
+        if len(cells) < 4 or not cells[0].isdigit():
+            continue
+        needs = [] if cells[3] in ("-", "", "None") else [x.strip() for x in cells[3].split(",")]
+        rows.append({"n": int(cells[0]), "title": cells[1], "folder": cells[2], "needs": needs})
+    if re.search(r"^##\s+Features\s*$", text, re.M) and not rows:
+        problems.append("no feature table '| # | Feature | Folder | Needs |' in '## Features'")
+    numbers = [r["n"] for r in rows]
+    for n in sorted({n for n in numbers if numbers.count(n) > 1}):
+        problems.append(f"feature {n}: duplicate number")
+    for r in rows:
+        if not os.path.isdir(os.path.join(root, r["folder"])):
+            problems.append(f"feature {r['n']}: folder {r['folder']} does not exist")
+        good = []
+        for x in r["needs"]:
+            if not x.isdigit() or int(x) not in numbers:
+                problems.append(f"feature {r['n']}: needs {x}, which is not in the table")
+            else:
+                good.append(int(x))
+        r["needs"] = good
+    graph = {r["n"]: r["needs"] for r in rows}
+    seen, cycles = {}, set()
+
+    def visit(n, path):
+        if seen.get(n) == 1:
+            cycles.add(" -> ".join(map(str, path[path.index(n):] + [n])))
+            return
+        if seen.get(n) == 2:
+            return
+        seen[n] = 1
+        for x in graph.get(n, []):
+            visit(x, path + [n])
+        seen[n] = 2
+    for n in graph:
+        visit(n, [])
+    problems += [f"cycle in Needs: {c}" for c in sorted(cycles)]
+    for r in rows:
+        r["state"] = roadmap_state(os.path.normpath(os.path.join(root, r["folder"])))
+    data = {"status": m.group(1) if m else "?", "product": title.group(1) if title else "",
+            "summary": section(text, "Product"), "features": rows}
+    return data, problems
+
+
+def roadmap(root, check_only):
+    data, problems = parse_roadmap(root)
+    if check_only:
+        for p in problems:
+            print(p)
+        print(f"NOT OK: {len(problems)} problem(s)" if problems else
+              f"OK: roadmap valid ({len(data['features'])} features)")
+        return 1 if problems else 0
+    if data is None:
+        print(problems[0])
+        return 2
+    print(json.dumps(data))
+    return 0
+
+
 def find(query, root):
     words = slugify(query).split("-") if query else []
     for d in folders(root):
@@ -365,12 +470,17 @@ def main():
     reviews = int(arg("--reviews", "0"))
     rounds = int(arg("--rounds", "2"))
     level_arg = arg("--level", None)
-    if len(sys.argv) < 2 or sys.argv[1] not in ("new", "find", "check", "state", "level", "next"):
+    check_only = "--check" in sys.argv
+    if check_only:
+        sys.argv.remove("--check")
+    if len(sys.argv) < 2 or sys.argv[1] not in ("new", "find", "check", "state", "level", "next", "roadmap"):
         print(__doc__)
         return 2
     cmd, rest = sys.argv[1], sys.argv[2:]
     if cmd == "new" and rest:
         new(" ".join(rest), root, fix)
+    elif cmd == "roadmap":
+        return roadmap(root, check_only)
     elif cmd == "find":
         find(" ".join(rest), root)
     elif cmd == "check" and rest:

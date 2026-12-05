@@ -8,7 +8,8 @@ A toolset for agentic development, built as Claude Code skills. It targets AI-fo
 - `.claude/rules/<language>.md`: per-file-type rules, loaded only for files matching their `paths:` globs.
 - `.claude/workflows/<name>.js`: Claude Code dynamic workflows, started as `/<name>`. `potato-flow.js` loops implement and review; its status logic lives in `spectool.py state`.
 - `specs/settings.md`: the project autonomy level (`Level: 1-4`, default 2), read and set by `spectool.py level`; every flow skill reads it.
-- `specs/NNN-slug/`: research.md, spec.md, plan.md per feature; `specs/NNN-fix-slug/fix.md` per fix. Flow: context, research, spec, plan, implement, review, ship (fix is the short path).
+- `specs/roadmap.md`: product, decisions and features in build order, written by potato-idea; `spectool.py roadmap [--check]` parses and checks it.
+- `specs/NNN-slug/`: brief.md (interview answers from potato-idea), research.md, spec.md, plan.md per feature; `specs/NNN-fix-slug/fix.md` per fix. Flow: context, idea (new app or epic), research, spec, plan, implement, review, ship (fix is the short path).
 
 ## Commands
 
