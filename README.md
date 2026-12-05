@@ -20,7 +20,42 @@ We want to support all levels. The end goal is to use this software as a Dark Fa
 
 ## Spec-driven flow
 
-Build features in small, reviewable steps. Each step writes a Markdown file into `specs/NNN-slug/`, and the next step reads it, so every step can start in a fresh session without losing context. A human approves the spec and the plan, decides how to handle review findings, and confirms every git step.
+Build features in small, reviewable steps. Each step writes a Markdown file into `specs/NNN-slug/`, and the next step reads it, so every step can start in a fresh session without losing context.
+
+### One command: `/potato`
+
+`/potato` works out the next step from what you give it and runs it:
+
+| You type | What runs |
+|---|---|
+| `/potato` | Lists every unfinished feature and fix with its status and next step, and offers to start one. |
+| `/potato <new app or epic>` | The idea-to-roadmap step (asks you to split it into features until that step exists). |
+| `/potato <feature>` | `/potato-spec` |
+| `/potato <bug or one-sentence change>` | `/potato-fix` |
+| `/potato specs/NNN-slug` or `/potato NNN` | The next step for that folder. |
+| `/potato level N` | Sets the project's autonomy level and shows what it means. |
+| `--level N` on any of these | Uses level N for this run only. |
+
+When it is unsure what kind of input you gave, it asks one question. In a project with code and no CLAUDE.md, it runs `/potato-context` first. When a spec interview hits a technical question that the code and your answers don't settle, the spec step researches it. Every step ends with `Next: /potato specs/NNN-slug`, so `/potato` is the only command you need.
+
+### Autonomy levels
+
+The level lives in `specs/settings.md` (`Level: N`), default 2. Check it with `python3 .claude/skills/potato-spec/scripts/spectool.py level`.
+
+| Gate | 1 Guided | 2 Balanced | 3 Auto | 4 Full |
+|---|---|---|---|---|
+| Interview for spec or idea | yes, plus questions at plan | yes | yes, all up front | yes, all up front |
+| Approve roadmap | user | user | user | agent |
+| Approve spec and plan | user | user | agent | agent |
+| Implement and review | step by step, user starts each | potato-flow loop | automatic | automatic |
+| Review findings | user decides | user decides | agent fixes, up to the round limit | agent fixes, up to the round limit |
+| Git | user confirms each step | user confirms each step | commit per feature on `build/<slug>`, no push | commit per feature on `build/<slug>`, no push |
+
+At levels 3 and 4, questions after the interview are decided by the agent (the recommended option) and logged as such. No level pushes, merges or opens a pull request without asking you.
+
+### Under the hood
+
+`/potato` runs these skills. You can still call each one directly; they read the level too.
 
 | # | Skill | What it does | Output |
 |---|---|---|---|
@@ -32,7 +67,7 @@ Build features in small, reviewable steps. Each step writes a Markdown file into
 | 6 | `/potato-review` | Rechecks the work against the spec and finds bugs. | Review in `plan.md` |
 | 7 | `/potato-ship` | Marks the work done, saves lessons to CLAUDE.md, commits, pushes and opens a PR. | Commit, PR |
 
-Research is optional. Each skill ends by naming the next one, for example `Next: /potato-plan specs/003-login`.
+Research is optional.
 
 ### Bugs and small changes
 
@@ -40,21 +75,22 @@ Research is optional. Each skill ends by naming the next one, for example `Next:
 
 ### Hands-off implement and review
 
-`/potato-flow specs/NNN-slug` is a Claude Code dynamic workflow that replaces steps 5 and 6. It runs `/potato-implement`, then `/potato-review`, each in a fresh agent, in the background. When the review says `Changes needed`, the findings go back to implement and the loop runs again, up to 2 rounds (`--rounds N` to change). For a fix it runs the review only.
+`/potato-flow specs/NNN-slug` is a Claude Code dynamic workflow that replaces steps 5 and 6. `/potato` starts it at level 2 and up. It runs `/potato-implement`, then `/potato-review`, each in a fresh agent, in the background. When the review says `Changes needed`, the findings go back to implement and the loop runs again, up to 2 rounds (`--rounds N` to change). For a fix it runs the review only.
 
-It stops and tells you the next step when the spec or plan is not approved, a step needs your answer, a step changes nothing, the round limit is reached, or the review passes (`Next: /potato-ship`). When an agent needs a permission you haven't granted, the run pauses and asks you. It never commits, pushes or ships. Watch it with `/workflows`.
+It stops and tells you the next step when the spec or plan is not approved, a step needs your answer, a step changes nothing, the round limit is reached, or the review passes (`Next: /potato specs/NNN-slug`). When an agent needs a permission you haven't granted, the run pauses and asks you. It never commits, pushes or ships. Watch it with `/workflows`.
 
 On the Pro plan, turn on dynamic workflows in `/config` first.
 
 ### Example
 
 ```text
-/potato-spec Users can export the orders table to CSV
-/potato-plan specs/004-export-orders-csv
-/potato-implement specs/004-export-orders-csv
-/potato-review specs/004-export-orders-csv
-/potato-ship specs/004-export-orders-csv
+/potato Users can export the orders table to CSV
+/potato 4
+/potato 4
+/potato 4
 ```
+
+The first line writes the spec, and each `/potato 4` runs the next step: the plan, then implement and review through potato-flow, then ship.
 
 ### Files
 
@@ -88,4 +124,4 @@ python3 .claude/skills/potato-spec/scripts/spectool.py find
 
 ## Install
 
-The skills live in `.claude/skills/`. To use them in another project, copy or symlink the `potato-*` folders into that project's `.claude/skills/`, or into `~/.claude/skills/` for all your projects. Copy all the flow skills together, since they share the helper script in `potato-spec/scripts/`. For `/potato-flow`, also copy `.claude/workflows/potato-flow.js` and the `spectool.py` allow rule from `.claude/settings.json`. For the code rules, copy `.claude/rules/` into that project's `.claude/rules/`. For terse replies, copy `.claude/output-styles/potato.md` and add `"outputStyle": "potato"` to that project's `.claude/settings.json`. Requires Python 3 (standard library only) and, for PRs, the GitHub CLI `gh`.
+The skills live in `.claude/skills/`. To use them in another project, copy or symlink the `potato` and `potato-*` folders into that project's `.claude/skills/`, or into `~/.claude/skills/` for all your projects. Copy all the flow skills together, since they share the helper script in `potato-spec/scripts/`. For `/potato-flow`, also copy `.claude/workflows/potato-flow.js` and the `spectool.py` allow rule from `.claude/settings.json`. For the code rules, copy `.claude/rules/` into that project's `.claude/rules/`. For terse replies, copy `.claude/output-styles/potato.md` and add `"outputStyle": "potato"` to that project's `.claude/settings.json`. Requires Python 3 (standard library only) and, for PRs, the GitHub CLI `gh`.

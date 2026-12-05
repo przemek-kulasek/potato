@@ -11,6 +11,13 @@ Usage (stdlib only):
                                          (action "run" with step implement/review, or "stop" with message
                                          and next); --reviews = review runs so far (0), --rounds = limit (2);
                                          exit 2 when FOLDER has no spec.md, plan.md or fix.md
+  spectool.py level [N] [--root DIR]     print the project autonomy level (1-4, default 2) and its gates;
+                                         with N, store it in specs/settings.md first; exit 2 when N is not 1-4
+  spectool.py next [FOLDER|NNN] [--level N] [--root DIR]
+                                         print the command for the folder's next step (or "done"); with no
+                                         folder, one line per unfinished folder ("specs/NNN-slug  status  next")
+                                         or "nothing open"; --level overrides the stored level for this run;
+                                         exit 2 when the folder does not exist
 
 check rules:
   - no [NEEDS CLARIFICATION: ...] markers and no <placeholders> left (HTML comments and code are ignored)
@@ -37,6 +44,19 @@ GWT_RE = re.compile(r"\bgiven\b.*\bwhen\b.*\bthen\b", re.I)
 STATUS_RE = re.compile(r"^Status:\s*(\w+)", re.M)
 VERDICT_RE = re.compile(r"\bVerdict:\s*(\w+)")
 OPEN_STEP_RE = re.compile(r"^\s*-\s*\[ \]\s*\*\*S\d+", re.M)
+LEVEL_RE = re.compile(r"^Level:\s*(\S+)", re.M)
+DEFAULT_LEVEL = 2
+LEVELS = {1: "Guided", 2: "Balanced", 3: "Auto", 4: "Full"}
+GATES = [  # gate, then its value at levels 1, 2, 3, 4
+    ("Interview for spec or idea", "yes, plus questions at plan", "yes", "yes, all up front", "yes, all up front"),
+    ("Approve roadmap", "user", "user", "user", "agent"),
+    ("Approve spec and plan", "user", "user", "agent", "agent"),
+    ("Implement and review", "step by step, user starts each", "potato-flow loop", "automatic", "automatic"),
+    ("Review findings", "user decides", "user decides", "agent fixes, up to the round limit",
+     "agent fixes, up to the round limit"),
+    ("Git", "user confirms each step", "user confirms each step", "commit per feature on build/<slug>, no push",
+     "commit per feature on build/<slug>, no push"),
+]
 
 
 def arg(flag, default):
@@ -105,7 +125,7 @@ def state(folder, reviews=0, rounds=2):
           "fix": status(fix_path), "open": None, "outcome": None, "evidence": None, "verdict": verdict(path),
           "findings": [], "hash": hashlib.sha256(text.encode()).hexdigest(),
           "action": "stop", "step": "", "message": "", "next": ""}
-    ship = ("Review passed.", f"Next: /potato-ship {folder}")
+    ship = ("Review passed.", f"Next: /potato {folder}")
 
     def stop(message, next_line, rows=False):
         st.update(message=message, next=next_line, findings=findings if rows else [])
@@ -121,11 +141,11 @@ def state(folder, reviews=0, rounds=2):
         if st["fix"] == "Done":
             return stop("Already shipped.", "Next: nothing to do, the fix is Done.")
         if not st["evidence"]:
-            return stop("The fix has no evidence yet.", f"Next: run /potato-fix {folder} first")
+            return stop("The fix has no evidence yet.", f"Next: run /potato {folder} first")
         if st["verdict"] == "Pass":
             return stop(*ship)
         if st["verdict"] == "Changes" and reviews >= 1:
-            return stop("The review found problems in the fix.", f"Next: /potato-fix {folder}", rows=True)
+            return stop("The review found problems in the fix.", f"Next: /potato {folder}", rows=True)
         return run("review")
     outcome = section(text, "Outcome")
     st["open"] = len(OPEN_STEP_RE.findall(section(text, "Steps")))
@@ -133,18 +153,121 @@ def state(folder, reviews=0, rounds=2):
     if st["spec"] == "Done":
         return stop("Already shipped.", "Next: nothing to do, the spec is Done.")
     if st["spec"] != "Approved":
-        return stop("Spec not approved.", f"Next: run /potato-spec {folder} first")
+        return stop("Spec not approved.", f"Next: run /potato {folder} first")
     if st["plan"] != "Approved":
-        return stop("Plan not approved.", f"Next: run /potato-plan {folder} first")
+        return stop("Plan not approved.", f"Next: run /potato {folder} first")
     if st["verdict"] == "Pass":
         return stop(*ship)
     if st["verdict"] == "Changes" and reviews >= rounds:
         return stop(f"Round limit ({rounds}) reached without a pass.",
-                    f"Next: /potato-flow {folder} for more rounds, or /potato-review {folder} to decide on the findings",
+                    f"Next: /potato {folder} for more rounds, or /potato-review {folder} to decide on the findings",
                     rows=True)
     if st["open"] or not st["outcome"]:
         return run("implement")
     return run("review")
+
+
+def settings_path(root):
+    return os.path.join(root, "specs", "settings.md")
+
+
+def read_level(root):
+    """Project level from specs/settings.md; 2 when missing, 2 plus a warning when bad."""
+    path = settings_path(root)
+    try:
+        with open(path, encoding="utf-8") as f:
+            m = LEVEL_RE.search(f.read())
+    except FileNotFoundError:
+        return DEFAULT_LEVEL
+    except OSError as e:
+        print(f"warning: cannot read {path} ({e}), using level {DEFAULT_LEVEL}", file=sys.stderr)
+        return DEFAULT_LEVEL
+    value = m.group(1) if m else ""
+    if value.isdigit() and int(value) in LEVELS:
+        return int(value)
+    print(f"warning: {path} has no valid 'Level: 1-4' line, using level {DEFAULT_LEVEL}", file=sys.stderr)
+    return DEFAULT_LEVEL
+
+
+def write_level(root, n):
+    path = settings_path(root)
+    text = ""
+    if os.path.isfile(path):
+        with open(path, encoding="utf-8") as f:
+            text = f.read()
+    if LEVEL_RE.search(text):
+        text = LEVEL_RE.sub(f"Level: {n}", text, count=1)
+    else:
+        text = (text.rstrip() + "\n\n" if text.strip() else "# potato settings\n\n") + f"Level: {n}\n"
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "w", encoding="utf-8") as f:
+        f.write(text)
+
+
+def show_level(n):
+    print(f"Level: {n} ({LEVELS[n]})")
+    for gate, *values in GATES:
+        print(f"- {gate}: {values[n - 1]}")
+
+
+def next_step(folder, level):
+    """Command for the folder's next step, or 'done'."""
+    st = state(folder)
+    flow = level >= 2
+    if st["kind"] == "fix":
+        if st["fix"] == "Done":
+            return "done"
+        if not st["evidence"] or st["verdict"] == "Changes":
+            return f"/potato-fix {folder}"
+        return f"/potato-ship {folder}" if st["verdict"] == "Pass" else f"/potato-review {folder}"
+    if st["spec"] == "Done":
+        return "done"
+    if st["spec"] != "Approved":
+        return f"/potato-spec {folder}"
+    if st["plan"] != "Approved":
+        return f"/potato-plan {folder}"
+    if st["verdict"] == "Pass":
+        return f"/potato-ship {folder}"
+    step = "implement" if st["verdict"] == "Changes" or st["open"] or not st["outcome"] else "review"
+    return f"/potato-flow {folder}" if flow else f"/potato-{step} {folder}"
+
+
+def folder_status(p):
+    if os.path.isfile(os.path.join(p, "fix.md")):
+        return f"fix:{status(os.path.join(p, 'fix.md'))}"
+    plan = os.path.join(p, "plan.md")
+    return f"spec:{status(os.path.join(p, 'spec.md'))}  plan:{status(plan)}  review:{verdict(plan)}"
+
+
+def resolve(target, root):
+    """Folder path for a path or a number (4, 004); None when it does not exist."""
+    if re.fullmatch(r"\d{1,3}", target):
+        hits = [d for d in folders(root) if d[:3] == f"{int(target):03d}"]
+        return os.path.normpath(os.path.join(root, "specs", hits[0])) if hits else None
+    path = os.path.normpath(target)
+    return path if os.path.isdir(path) else None
+
+
+def next_cmd(target, root, level):
+    if target:
+        folder = resolve(target, root)
+        if not folder:
+            print(f"No folder {target}. Existing folders:")
+            for d in folders(root):
+                print(f"  {os.path.normpath(os.path.join(root, 'specs', d))}")
+            return 2
+        print(next_step(folder, level))
+        return 0
+    open_ = 0
+    for d in folders(root):
+        p = os.path.normpath(os.path.join(root, "specs", d))
+        cmd = next_step(p, level)
+        if cmd != "done":
+            open_ += 1
+            print(f"{p}  {folder_status(p)}  {cmd}")
+    if not open_:
+        print("nothing open")
+    return 0
 
 
 def find(query, root):
@@ -152,12 +275,7 @@ def find(query, root):
     for d in folders(root):
         if all(w in d for w in words):
             p = os.path.normpath(os.path.join(root, "specs", d))
-            if os.path.isfile(os.path.join(p, "fix.md")):
-                print(f"{p}  fix:{status(os.path.join(p, 'fix.md'))}")
-                continue
-            plan = os.path.join(p, "plan.md")
-            print(f"{p}  spec:{status(os.path.join(p, 'spec.md'))}  plan:{status(plan)}"
-                  f"  review:{verdict(plan)}")
+            print(f"{p}  {folder_status(p)}")
 
 
 def content_lines(text):
@@ -246,7 +364,8 @@ def main():
         sys.argv.remove("--fix")
     reviews = int(arg("--reviews", "0"))
     rounds = int(arg("--rounds", "2"))
-    if len(sys.argv) < 2 or sys.argv[1] not in ("new", "find", "check", "state"):
+    level_arg = arg("--level", None)
+    if len(sys.argv) < 2 or sys.argv[1] not in ("new", "find", "check", "state", "level", "next"):
         print(__doc__)
         return 2
     cmd, rest = sys.argv[1], sys.argv[2:]
@@ -263,6 +382,16 @@ def main():
                               "next": "Next: check the folder name (python3 spectool.py find)"}))
             return 2
         print(json.dumps(state(folder, reviews, rounds)))
+    elif cmd in ("level", "next"):
+        n = level_arg if cmd == "next" else (rest[0] if rest else None)
+        if n is not None and not (n.isdigit() and int(n) in LEVELS):
+            print(f"Level must be 1, 2, 3 or 4, not {n}.")
+            return 2
+        if cmd == "next":
+            return next_cmd(rest[0] if rest else "", root, int(n) if n else read_level(root))
+        if n:
+            write_level(root, int(n))
+        show_level(read_level(root))
     else:
         print(__doc__)
         return 2

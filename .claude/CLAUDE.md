@@ -4,9 +4,10 @@ A toolset for agentic development, built as Claude Code skills. It targets AI-fo
 
 ## Layout
 
-- `.claude/skills/<name>/SKILL.md`: one skill per folder, all named `potato-*`. Templates sit next to SKILL.md, helper scripts in `scripts/`.
+- `.claude/skills/<name>/SKILL.md`: one skill per folder, named `potato-*`, plus the `potato` router (`/potato`), which picks and runs the next step. Templates sit next to SKILL.md, helper scripts in `scripts/`.
 - `.claude/rules/<language>.md`: per-file-type rules, loaded only for files matching their `paths:` globs.
 - `.claude/workflows/<name>.js`: Claude Code dynamic workflows, started as `/<name>`. `potato-flow.js` loops implement and review; its status logic lives in `spectool.py state`.
+- `specs/settings.md`: the project autonomy level (`Level: 1-4`, default 2), read and set by `spectool.py level`; every flow skill reads it.
 - `specs/NNN-slug/`: research.md, spec.md, plan.md per feature; `specs/NNN-fix-slug/fix.md` per fix. Flow: context, research, spec, plan, implement, review, ship (fix is the short path).
 
 ## Commands
@@ -22,7 +23,7 @@ A toolset for agentic development, built as Claude Code skills. It targets AI-fo
 - Skill frontmatter: `name`, a `description` that says what it does and when to use it (trigger words), `argument-hint`, `allowed-tools` (as narrow as the skill allows).
 - Skill bodies are short and imperative: `## Steps` (numbered), then tables or `## Rules`. Every line must change the agent's behaviour; cut the rest.
 - Questions to the user go through one `AskUserQuestion` per round, recommended option first.
-- Skills end with a one-line reply. Flow skills name the next one: `Next: /potato-<skill> specs/NNN-slug`.
+- Skills end with a one-line reply. Flow skills end with `Next: /potato specs/NNN-slug`; the router works out the step.
 - Helper scripts: Python 3 standard library only, one file, usage in the module docstring, called as `python3 ${CLAUDE_SKILL_DIR}/scripts/<tool>.py`.
 - Workflows are the one exception: plain JavaScript in `.claude/workflows/*.js`, no npm dependencies. Keep logic that reads files in a Python helper; the workflow only loops and calls agents.
 - Text style: plain English, short sentences, no em dashes, no buzzwords (potato-language checks this).

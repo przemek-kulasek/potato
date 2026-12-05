@@ -1,14 +1,14 @@
 export const meta = {
   name: 'potato-flow',
   description: 'Run the potato implement and review loop on an approved spec and plan, each step in a fresh agent',
-  whenToUse: 'After /potato-plan is approved: /potato-flow specs/NNN-slug [--rounds N]. Stops before ship.',
+  whenToUse: 'After /potato-plan is approved: /potato-flow specs/NNN-slug [--rounds N] [--level N]. Stops before ship.',
   phases: [{ title: 'Implement' }, { title: 'Review' }],
 }
 
 // Status and the next step come from `spectool.py state` (deterministic, unit-tested).
 // This script only loops: status, step, status, ... and logs one line per step.
 
-const USAGE = 'Usage: /potato-flow specs/NNN-slug [--rounds N]'
+const USAGE = 'Usage: /potato-flow specs/NNN-slug [--rounds N] [--level N]'
 const STATE = 'python3 .claude/skills/potato-spec/scripts/spectool.py state'
 
 const STATE_SCHEMA = {
@@ -35,11 +35,15 @@ const STEP_SCHEMA = {
 }
 
 function parseArgs(a) {
-  if (a && typeof a === 'object') return { folder: a.folder, rounds: Number(a.rounds ?? 2) }
+  if (a && typeof a === 'object') {
+    const lv = a.level == null ? null : String(a.level)
+    return { folder: a.folder, rounds: Number(a.rounds ?? 2), level: lv && /^[1-4]$/.test(lv) ? lv : null }
+  }
   const text = String(a ?? '')
   const folder = (text.match(/specs\/[A-Za-z0-9._-]+/) || [])[0]
   const r = text.match(/--rounds[=\s]+(\d+)/)
-  return { folder, rounds: r ? Number(r[1]) : 2 }
+  const l = text.match(/(?:^|\s)(?:--)?level[=\s]+([1-4])\b/)
+  return { folder, rounds: r ? Number(r[1]) : 2, level: l ? l[1] : null }
 }
 
 function statusPrompt(folder, reviews, rounds) {
@@ -48,13 +52,14 @@ function statusPrompt(folder, reviews, rounds) {
     `${STATE} ${folder} --reviews ${reviews} --rounds ${rounds}`,
     'Return the fields of the JSON it prints unchanged.',
     'If it fails or prints no JSON, return action "stop", step "", findings [], hash "",',
-    'message = the error, next = "Next: check the folder and run /potato-flow again".',
+    `message = the error, next = "Next: check the folder and run /potato ${folder} again".`,
   ].join('\n')
 }
 
-function stepPrompt(step, folder) {
+function stepPrompt(step, folder, level = null) {
+  const arg = level ? `${folder} level ${level}` : folder
   return [
-    `Use the Skill tool to run the skill "potato-${step}" with the argument "${folder}", and follow it to the end.`,
+    `Use the Skill tool to run the skill "potato-${step}" with the argument "${arg}", and follow it to the end.`,
     '',
     'You run inside the potato-flow workflow. No user is present and nobody will answer questions.',
     '- Never ask the user anything.',
@@ -75,35 +80,35 @@ function end(message, next, findings) {
 }
 
 async function main() {
-  const { folder, rounds } = parseArgs(typeof args === 'undefined' ? undefined : args)
+  const { folder, rounds, level } = parseArgs(typeof args === 'undefined' ? undefined : args)
   if (!folder || !(rounds >= 1)) return end('No feature folder given.', USAGE)
   let reviews = 0
   let before = null
   for (let n = 0; n <= 2 * rounds + 2; n++) {
     const st = await agent(statusPrompt(folder, reviews, rounds), { label: 'status', effort: 'low', schema: STATE_SCHEMA })
-    if (!st) return end('The run was stopped.', `Next: /potato-flow ${folder} to continue`)
+    if (!st) return end('The run was stopped.', `Next: /potato ${folder} to continue`)
     if (before && st.hash === before.hash) {
-      return end(`${before.step} changed nothing in ${folder}.`, `Next: run /potato-${before.step} ${folder} yourself to see why`)
+      return end(`${before.step} changed nothing in ${folder}.`, `Next: /potato ${folder} --level 1 to run the next step yourself and see why`)
     }
     if (st.action !== 'run') return end(st.message, st.next, st.findings)
     const step = st.step
-    if (step !== 'implement' && step !== 'review') return end(`Unknown step "${step}".`, `Next: run spectool.py state ${folder} to check`)
-    const res = await agent(stepPrompt(step, folder), {
+    if (step !== 'implement' && step !== 'review') return end(`Unknown step "${step}".`, `Next: /potato ${folder} after checking spectool.py state ${folder}`)
+    const res = await agent(stepPrompt(step, folder, level), {
       label: step,
       phase: step === 'review' ? 'Review' : 'Implement',
       schema: STEP_SCHEMA,
     })
     if (step === 'review') reviews++
-    if (!res) return end(`${step} was stopped.`, `Next: /potato-flow ${folder} to continue`)
+    if (!res) return end(`${step} was stopped.`, `Next: /potato ${folder} to continue`)
     log(`${step}: ${res.status}${res.summary ? `: ${res.summary}` : ''}`)
     if (res.status === 'question') {
       return end(`Question: ${res.question || res.summary}`,
-        `Next: answer it in /potato-${step} ${folder}, then run /potato-flow ${folder} again`)
+        `Next: /potato ${folder} --level 1 to answer it in ${step}, then /potato ${folder} again`)
     }
-    if (res.status !== 'done') return end(`${step} failed.`, `Next: fix the cause, then run /potato-flow ${folder} again`)
+    if (res.status !== 'done') return end(`${step} failed.`, `Next: fix the cause, then run /potato ${folder} again`)
     before = { hash: st.hash, step }
   }
-  end('Step limit reached without a verdict.', `Next: /potato-review ${folder}`)
+  end('Step limit reached without a verdict.', `Next: /potato ${folder} --level 1 to run the next step yourself`)
 }
 
 await main()

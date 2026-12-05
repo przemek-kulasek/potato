@@ -13,7 +13,7 @@ Judge the work as an outsider: does the code do what the spec says, is the evide
 
 ## Steps
 
-1. **Gate.** Folder from the argument, else `T find`. Feature: `plan.md` Outcome filled in. Fix: `fix.md` Evidence filled in. If not, name the skill to run first and stop.
+1. **Gate.** Level `L` = `level N` in the argument, else the first line of `T level`. Folder from the argument, else `T find`. Feature: `plan.md` Outcome filled in. Fix: `fix.md` Evidence filled in. If not, name the skill to run first and stop.
 2. **Read.** CLAUDE.md, `spec.md` (or `fix.md`), `plan.md`, and the diff: `git diff $(git merge-base HEAD <default branch>)` plus uncommitted changes. The default branch is from `git symbolic-ref refs/remotes/origin/HEAD`, else `main`.
 3. **Rerun the proof.** Run every Validation command (fix: the test from `fix.md` and the full test suite). Record what each one actually prints.
 4. **Check the spec.** For each `R#` and `SC#` (fix: expected behaviour): find the test or evidence and read it. Does it really test that behaviour, or only touch it? Missing or weak evidence is a finding.
@@ -37,8 +37,8 @@ Judge the work as an outsider: does the code do what the spec says, is the evide
    ```
 
    Severity: `high` (requirement not met, bug, security), `medium` (weak evidence, scope creep), `low` (worth fixing, not blocking). Any high or medium means `Changes needed`. No findings: write `No findings.`
-7. **Decide.** Pass: reply in one line with `Next: /potato-ship specs/NNN-slug`. Changes needed: show the findings table and ask one `AskUserQuestion`:
-   - `Hand to implement (Recommended)`: add each finding as a new `- [ ]` step in `plan.md` Steps (`**S#** (review F1): ...`), reply `Next: /potato-implement specs/NNN-slug, then /potato-review again`. The plan stays approved: these steps came from your choice.
+7. **Decide.** Pass: reply in one line with `Next: /potato specs/NNN-slug`. Changes needed: show the findings table and ask one `AskUserQuestion` (level 3-4: take `Hand to implement` without asking and log it under Review as decided by agent):
+   - `Hand to implement (Recommended)`: add each finding as a new `- [ ]` step in `plan.md` Steps (`**S#** (review F1): ...`), reply `Next: /potato specs/NNN-slug`. The plan stays approved: these steps came from your choice.
    - `Fix now`: fix in this session, rerun steps 3-5, update the table (`fixed` per finding) and the verdict, and note under Review that the reviewer fixed them.
    - `Accept as is`: set `Verdict: Pass`, and log each accepted finding with your reason under Review.
 

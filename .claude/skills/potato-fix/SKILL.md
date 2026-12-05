@@ -13,7 +13,7 @@ Fix one problem at its root, with a test that proves it. Light on paperwork, str
 
 ## Steps
 
-1. **Size.** If the change needs new behaviour that takes more than one sentence to describe, or touches many areas, stop and suggest `/potato-spec` instead.
+1. **Size.** Level `L` = `level N` in the argument, else the first line of `T level`. At level 3-4, any question after this point: don't ask, pick the recommended option and log it under Decisions as decided by agent at level L. If the change needs new behaviour that takes more than one sentence to describe, or touches many areas, stop and suggest `/potato-spec` instead.
 2. **Reproduce.** Read CLAUDE.md. Find the code and reproduce the problem (run it, or write the failing test). Can't reproduce: ask the user for steps or input (one `AskUserQuestion`) and stop if still unclear.
 3. **Record.** `T new "<short title>" --fix`, then write `fix.md` from the template: current and expected behaviour, root cause with `file:line`, and the test.
 4. **Confirm.** Show 3 lines (expected behaviour, cause, planned change) and ask one `AskUserQuestion`: `Fix it` / `Changes`. On `Fix it`, set `Status: Approved`. Skip the question when the expected behaviour is beyond doubt (a crash, an error from valid input, a clear typo) and note that under Decisions.
@@ -23,7 +23,7 @@ Fix one problem at its root, with a test that proves it. Light on paperwork, str
    2. Fix the root cause, not the symptom. Smallest change that does it.
    3. Run the test (must pass), then the full test suite (nothing else may break).
 7. **Evidence.** Fill in Change and Evidence with the commands you ran and their real output.
-8. Reply in max 3 lines: cause, change, evidence. End with `Next: /potato-ship specs/NNN-fix-slug` (add `/potato-review` first for a risky fix: security, data, many callers).
+8. Reply in max 3 lines: cause, change, evidence. End with `Next: /potato specs/NNN-fix-slug` (for a risky fix, say `/potato-review specs/NNN-fix-slug` comes first: security, data, many callers).
 
 ## Rules
 
