@@ -34,6 +34,7 @@ Build features in small, reviewable steps. Each step writes a Markdown file into
 | `/potato <bug or one-sentence change>` | `/potato-fix` |
 | `/potato specs/NNN-slug` or `/potato NNN` | The next step for that folder. |
 | `/potato level N` | Sets the project's autonomy level and shows what it means. |
+| `/potato board` | `/potato-board`: opens the status board in your browser. |
 | `--level N` on any of these | Uses level N for this run only. |
 
 When it is unsure what kind of input you gave, it asks one question. In a project with code and no CLAUDE.md, it runs `/potato-context` first. When a spec interview hits a technical question that the code and your answers don't settle, the spec step researches it. Every step ends with `Next: /potato specs/NNN-slug`, so `/potato` is the only command you need.
@@ -136,6 +137,7 @@ python3 .claude/skills/potato-spec/scripts/spectool.py find
 
 | Skill | What it does |
 |---|---|
+| `/potato-board` | Opens a local status board (stdlib Python server on 127.0.0.1, one HTML page, works offline): one card per roadmap feature, spec folder and fix in columns Backlog, Spec, Plan, Building, Review, Done and Bugs, with review verdict, open findings and agent decisions. Click a card to read its files. Updates every 2 seconds while potato works. The level slider sets `specs/settings.md`, the only file it writes. |
 | `/potato-commit` | Writes a Conventional Commits message for your changes and commits after you approve. No AI co-author. |
 | `/potato-evaluate` | Starts the app and checks each acceptance scenario of a reviewed feature like a user (browser tool when configured, else curl, the CLI or tests). Failures become plan steps. Build mode runs it after review. |
 | `/potato-format-md` | Reformats Markdown files for readability without changing the content. |
@@ -147,4 +149,4 @@ python3 .claude/skills/potato-spec/scripts/spectool.py find
 
 ## Install
 
-The skills live in `.claude/skills/`. To use them in another project, copy or symlink the `potato` and `potato-*` folders into that project's `.claude/skills/`, or into `~/.claude/skills/` for all your projects. Copy all the flow skills together, since they share the helper script in `potato-spec/scripts/`. For `/potato-flow`, also copy `.claude/workflows/potato-flow.js` and the `spectool.py` allow rule from `.claude/settings.json`. For the code rules, copy `.claude/rules/` into that project's `.claude/rules/`. For terse replies, copy `.claude/output-styles/potato.md` and add `"outputStyle": "potato"` to that project's `.claude/settings.json`. Requires Python 3 (standard library only) and, for PRs, the GitHub CLI `gh`.
+The skills live in `.claude/skills/`. To use them in another project, copy or symlink the `potato` and `potato-*` folders into that project's `.claude/skills/`, or into `~/.claude/skills/` for all your projects. Copy all the flow skills together, since they share the helper script in `potato-spec/scripts/`. For `/potato-flow`, also copy `.claude/workflows/potato-flow.js` and the `spectool.py` allow rule from `.claude/settings.json`. For the board, copy `potato-board` too (it imports `potato-spec/scripts/spectool.py`). For the code rules, copy `.claude/rules/` into that project's `.claude/rules/`. For terse replies, copy `.claude/output-styles/potato.md` and add `"outputStyle": "potato"` to that project's `.claude/settings.json`. Requires Python 3 (standard library only) and, for PRs, the GitHub CLI `gh`.

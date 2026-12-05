@@ -1,0 +1,456 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>potato board</title>
+<style>
+:root {
+  --bg: #f6f3ee;
+  --panel: #ffffff;
+  --text: #2b2622;
+  --muted: #6f665d;
+  --line: #e2dbd1;
+  --accent: #c98f50;
+  --accent-soft: #f3e3cf;
+  --pass: #2f7d4f;
+  --pass-soft: #dcefe3;
+  --warn: #a5541b;
+  --warn-soft: #f8e0cf;
+  --bad: #b3261e;
+  --bad-soft: #f8d7d4;
+  --radius: 8px;
+  --gap: 12px;
+  --font: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --mono: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #1c1a18;
+    --panel: #272421;
+    --text: #ece6de;
+    --muted: #a69c90;
+    --line: #3a3531;
+    --accent: #e2b072;
+    --accent-soft: #3d3122;
+    --pass: #7cc36a;
+    --pass-soft: #233424;
+    --warn: #eba46a;
+    --warn-soft: #3d2c1e;
+    --bad: #f2877a;
+    --bad-soft: #42221f;
+  }
+}
+* { box-sizing: border-box; }
+body { margin: 0; font: 14px/1.45 var(--font); background: var(--bg); color: var(--text); }
+.top { display: flex; flex-wrap: wrap; gap: 16px 32px; align-items: flex-start; padding: 16px 20px;
+  border-bottom: 1px solid var(--line); background: var(--panel); }
+.top h1 { margin: 0; font-size: 20px; }
+.summary { margin: 4px 0 0; color: var(--muted); max-width: 70ch; }
+.product { flex: 1 1 360px; }
+.progress { flex: 0 0 220px; }
+.progress-label { display: block; font-weight: 600; margin-bottom: 4px; }
+.progress-bar { width: 100%; height: 10px; accent-color: var(--accent); }
+.level { flex: 0 1 360px; }
+.level label { font-weight: 600; }
+.level input { width: 100%; accent-color: var(--accent); }
+.level-scale { display: flex; justify-content: space-between; color: var(--muted); font-size: 12px; }
+.gates { margin: 6px 0 0; padding: 0; list-style: none; font-size: 12px; color: var(--muted); }
+.gates strong { color: var(--text); font-weight: 600; }
+.level-note { font-size: 12px; color: var(--pass); min-height: 1.2em; margin: 2px 0 0; }
+.conn { position: fixed; right: 16px; bottom: 16px; padding: 6px 12px; border-radius: var(--radius);
+  background: var(--bad-soft); color: var(--bad); font-weight: 600; }
+.hint { margin: 40px auto; max-width: 50ch; text-align: center; color: var(--muted); }
+.board { display: grid; grid-template-columns: repeat(7, minmax(180px, 1fr)); gap: var(--gap);
+  padding: 16px 20px; overflow-x: auto; align-items: start; }
+.column { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius);
+  padding: 10px; min-height: 120px; }
+.column h2 { margin: 0 0 8px; font-size: 13px; text-transform: uppercase; letter-spacing: .04em;
+  color: var(--muted); display: flex; justify-content: space-between; }
+.column ol { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.card { width: 100%; text-align: left; font: inherit; color: inherit; background: var(--bg);
+  border: 1px solid var(--line); border-radius: var(--radius); padding: 8px 10px; cursor: pointer; }
+.card:hover, .card:focus-visible { border-color: var(--accent); outline: none; }
+.card[aria-pressed="true"] { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-soft); }
+.card-n { font-family: var(--mono); color: var(--muted); font-size: 12px; }
+.card-title { display: block; font-weight: 600; margin: 2px 0; }
+.card-status { display: block; color: var(--muted); font-size: 12px; }
+.badges { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; }
+.badge { font-size: 11px; padding: 1px 6px; border-radius: 999px; background: var(--accent-soft); }
+.badge-pass { background: var(--pass-soft); color: var(--pass); }
+.badge-warn { background: var(--warn-soft); color: var(--warn); }
+.badge-bad { background: var(--bad-soft); color: var(--bad); }
+.panel { position: fixed; top: 0; right: 0; bottom: 0; width: min(760px, 100%); background: var(--panel);
+  border-left: 1px solid var(--line); box-shadow: -8px 0 24px rgb(0 0 0 / 15%); display: flex;
+  flex-direction: column; }
+.panel[hidden] { display: none; }
+.panel-head { display: flex; justify-content: space-between; align-items: center; gap: 8px;
+  padding: 12px 16px; border-bottom: 1px solid var(--line); }
+.panel-head h2 { margin: 0; font-size: 16px; }
+.close { font: inherit; background: none; border: 1px solid var(--line); border-radius: var(--radius);
+  color: inherit; padding: 4px 10px; cursor: pointer; }
+.tabs { display: flex; flex-wrap: wrap; gap: 4px; padding: 8px 16px 0; border-bottom: 1px solid var(--line); }
+.tab { font: inherit; background: none; color: var(--muted); border: 0; border-bottom: 2px solid transparent;
+  padding: 6px 10px; cursor: pointer; }
+.tab[aria-selected="true"] { color: var(--text); border-bottom-color: var(--accent); font-weight: 600; }
+.doc { padding: 8px 20px 40px; overflow-y: auto; flex: 1; }
+.doc h1, .doc h2, .doc h3, .doc h4 { margin: 1.2em 0 .4em; line-height: 1.25; }
+.doc h1 { font-size: 20px; }
+.doc h2 { font-size: 17px; border-bottom: 1px solid var(--line); padding-bottom: 4px; }
+.doc h3 { font-size: 15px; }
+.doc code { font-family: var(--mono); font-size: 12.5px; background: var(--bg); padding: 1px 4px;
+  border-radius: 4px; }
+.doc pre { background: var(--bg); padding: 10px; border-radius: var(--radius); overflow-x: auto; }
+.doc pre code { padding: 0; }
+.doc table { border-collapse: collapse; margin: 8px 0; font-size: 13px; display: block; overflow-x: auto; }
+.doc th, .doc td { border: 1px solid var(--line); padding: 4px 8px; text-align: left; vertical-align: top; }
+.doc blockquote { margin: 8px 0; padding: 4px 12px; border-left: 3px solid var(--accent); color: var(--muted); }
+.doc a { color: var(--accent); }
+.doc li.task { list-style: none; margin-left: -1.2em; }
+</style>
+</head>
+<body>
+<header class="top">
+  <section class="product">
+    <h1 id="product-name">potato board</h1>
+    <p class="summary" id="product-summary"></p>
+  </section>
+  <section class="progress">
+    <label class="progress-label" for="progress">Progress: <span id="progress-text">-</span></label>
+    <progress class="progress-bar" id="progress" max="1" value="0"></progress>
+  </section>
+  <section class="level">
+    <label for="level">Autonomy level: <span id="level-name">-</span></label>
+    <input id="level" type="range" min="1" max="4" step="1" value="2">
+    <div class="level-scale"><span>1 Guided</span><span>2 Balanced</span><span>3 Auto</span><span>4 Full</span></div>
+    <p class="level-note" id="level-note" role="status"></p>
+    <ul class="gates" id="gates"></ul>
+  </section>
+</header>
+<main>
+  <p class="hint" id="hint" hidden>No <code>specs/</code> folder yet. Run <code>/potato</code> to start.</p>
+  <div class="board" id="board"></div>
+</main>
+<aside class="panel" id="panel" hidden aria-labelledby="panel-title">
+  <div class="panel-head">
+    <h2 id="panel-title"></h2>
+    <button class="close" id="close" type="button">Close</button>
+  </div>
+  <div class="tabs" id="tabs" role="tablist"></div>
+  <article class="doc" id="doc" role="tabpanel"></article>
+</aside>
+<p class="conn" id="conn" role="alert" hidden>Disconnected, retrying...</p>
+<script type="module">
+const COLUMNS = ["Backlog", "Spec", "Plan", "Building", "Review", "Done", "Bugs"];
+const POLL_MS = 2000;
+const NOTE_MS = 3000;
+const $ = (id) => document.getElementById(id);
+let state = null;
+let selected = null;
+let currentTab = null;
+
+// ---------- Markdown ----------
+const escapeHtml = (text) => text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
+  .replace(/"/g, "&quot;");
+
+const safeHref = (href) => (/^(https?:|mailto:|#)/i.test(href) ? href : null);
+
+const inline = (raw) => {
+  const codes = [];
+  let text = escapeHtml(raw).replace(/`([^`]+)`/g, (_, code) => {
+    codes.push(code);
+    return `\u0000${codes.length - 1}\u0000`;
+  });
+  text = text.replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, (match, label, href) => {
+    const url = safeHref(href.replace(/&amp;/g, "&"));
+    return url ? `<a href="${escapeHtml(url)}" target="_blank" rel="noopener noreferrer">${label}</a>` : label;
+  });
+  text = text.replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>").replace(/(^|\W)\*([^*\s][^*]*)\*/g, "$1<em>$2</em>");
+  return text.replace(/\u0000(\d+)\u0000/g, (_, i) => `<code>${codes[Number(i)]}</code>`);
+};
+
+const splitRow = (line) => line.trim().replace(/^\|/, "").replace(/\|$/, "").split("|").map((c) => c.trim());
+
+const renderTable = (lines) => {
+  const head = splitRow(lines[0]).map((c) => `<th scope="col">${inline(c)}</th>`).join("");
+  const body = lines.slice(2).map((l) => `<tr>${splitRow(l).map((c) => `<td>${inline(c)}</td>`).join("")}</tr>`);
+  return `<table><thead><tr>${head}</tr></thead><tbody>${body.join("")}</tbody></table>`;
+};
+
+const renderList = (lines) => {
+  const ordered = /^\s*\d+\./.test(lines[0]);
+  const items = lines.map((l) => {
+    const text = l.replace(/^\s*([-*+]|\d+\.)\s+/, "");
+    const task = text.match(/^\[([ xX])\]\s+(.*)$/);
+    if (task) {
+      const mark = task[1] === " " ? "☐" : "☑";
+      return `<li class="task">${mark} ${inline(task[2])}</li>`;
+    }
+    return `<li>${inline(text)}</li>`;
+  });
+  return ordered ? `<ol>${items.join("")}</ol>` : `<ul>${items.join("")}</ul>`;
+};
+
+const BLOCKS = [
+  { start: /^\s*\|/, more: /^\s*\|/, render: (b) => (b.length > 1 && /^[\s|:-]+$/.test(b[1]) ? renderTable(b) :
+    `<p>${b.map(inline).join("<br>")}</p>`) },
+  { start: /^\s*([-*+]|\d+\.)\s+/, more: /^(\s*([-*+]|\d+\.)\s+|\s{2,}\S)/, render: renderList },
+  { start: /^>\s?/, more: /^>\s?/, render: (b) => `<blockquote>${b.map((l) => inline(l.replace(/^>\s?/, ""))).join("<br>")}</blockquote>` },
+];
+
+const renderMarkdown = (source) => {
+  const lines = source.replace(/<!--[\s\S]*?-->/g, "").split("\n");
+  const out = [];
+  let i = 0;
+  while (i < lines.length) {
+    const line = lines[i];
+    if (/^\s*(```|~~~)/.test(line)) {
+      const code = [];
+      i += 1;
+      while (i < lines.length && !/^\s*(```|~~~)/.test(lines[i])) code.push(lines[i++]);
+      out.push(`<pre><code>${escapeHtml(code.join("\n"))}</code></pre>`);
+      i += 1;
+      continue;
+    }
+    const heading = line.match(/^(#{1,6})\s+(.*)$/);
+    if (heading) {
+      const level = Math.min(heading[1].length + 1, 6);
+      out.push(`<h${level}>${inline(heading[2])}</h${level}>`);
+      i += 1;
+      continue;
+    }
+    if (!line.trim()) {
+      i += 1;
+      continue;
+    }
+    const block = BLOCKS.find((b) => b.start.test(line));
+    const chunk = [line];
+    i += 1;
+    if (block) {
+      while (i < lines.length && lines[i].trim() && block.more.test(lines[i])) chunk.push(lines[i++]);
+      out.push(block.render(chunk));
+      continue;
+    }
+    while (i < lines.length && lines[i].trim() && !/^(#{1,6}\s|\s*(```|~~~)|\s*\||\s*([-*+]|\d+\.)\s+|>)/.test(lines[i])) {
+      chunk.push(lines[i++]);
+    }
+    out.push(`<p>${chunk.map(inline).join(" ")}</p>`);
+  }
+  return out.join("\n");
+};
+
+const section = (text, name) => {
+  const match = text.match(new RegExp(`^##\\s+${name}\\s*$([\\s\\S]*?)(?=^##\\s|(?![\\s\\S]))`, "m"));
+  return match ? `## ${name}\n${match[1]}` : "";
+};
+
+// ---------- Board ----------
+const el = (tag, className = "", text = "") => {
+  const node = document.createElement(tag);
+  if (className) node.className = className;
+  if (text) node.textContent = text;
+  return node;
+};
+
+const badge = (text, kind = "") => el("span", `badge${kind ? ` badge-${kind}` : ""}`, text);
+
+const cardBadges = (card) => {
+  const badges = [];
+  if (card.verdict === "Pass") badges.push(badge("review: Pass", "pass"));
+  if (card.verdict === "Changes") badges.push(badge("review: Changes", "warn"));
+  if (card.evaluation === "Pass") badges.push(badge("eval: Pass", "pass"));
+  if (card.evaluation === "Fail") badges.push(badge("eval: Fail", "bad"));
+  if (card.open_findings) badges.push(badge(`${card.open_findings} open findings`, "warn"));
+  if (card.agent_decisions) badges.push(badge(`${card.agent_decisions} agent decisions`));
+  for (const flag of card.flags) badges.push(badge(flag, "bad"));
+  return badges;
+};
+
+const renderCard = (card) => {
+  const button = el("button", "card");
+  button.type = "button";
+  button.setAttribute("aria-pressed", String(selected === card.folder));
+  button.append(el("span", "card-n", card.n), el("span", "card-title", card.title || card.folder),
+    el("span", "card-status", card.status));
+  const badges = cardBadges(card);
+  if (badges.length) {
+    const row = el("span", "badges");
+    row.append(...badges);
+    button.append(row);
+  }
+  button.addEventListener("click", () => openCard(card.folder));
+  const item = el("li");
+  item.append(button);
+  return item;
+};
+
+const renderBoard = () => {
+  const board = $("board");
+  board.replaceChildren();
+  for (const name of COLUMNS) {
+    const cards = state.cards.filter((c) => c.column === name);
+    const column = el("section", "column");
+    const title = el("h2");
+    title.append(el("span", "", name), el("span", "", String(cards.length)));
+    const list = el("ol");
+    list.append(...cards.map(renderCard));
+    column.append(title, list);
+    board.append(column);
+  }
+};
+
+const showGates = (level) => {
+  const info = state.levels[String(level)];
+  $("level-name").textContent = `${level} ${info.name}`;
+  $("gates").replaceChildren(...info.gates.map((g) => {
+    const item = el("li");
+    item.append(el("strong", "", `${g.gate}: `), document.createTextNode(g.value));
+    return item;
+  }));
+};
+
+const renderHeader = () => {
+  $("product-name").textContent = state.product.name;
+  $("product-summary").innerHTML = inline(state.product.summary);
+  document.title = `${state.product.name} · potato board`;
+  const { done, total } = state.progress;
+  $("progress-text").textContent = `${done} of ${total} features done`;
+  $("progress").max = Math.max(total, 1);
+  $("progress").value = done;
+  if (document.activeElement !== $("level")) {
+    $("level").value = state.level;
+    showGates(state.level);
+  }
+};
+
+const render = () => {
+  renderHeader();
+  $("hint").hidden = state.has_specs && state.cards.length > 0;
+  renderBoard();
+  if (selected) renderPanel();
+};
+
+// ---------- Panel ----------
+const fileName = (path) => path.split("/").pop().replace(/\.md$/, "");
+
+const roadmapText = (card) => {
+  const r = card.roadmap;
+  const needs = r.needs.length ? r.needs.join(", ") : "-";
+  return `# Roadmap entry\n\n| # | Feature | Folder | Needs | State |\n|---|---|---|---|---|\n` +
+    `| ${r.n} | ${r.title} | \`${r.folder}\` | ${needs} | ${r.state} |\n`;
+};
+
+const tabsFor = (card) => {
+  const tabs = [];
+  if (card.roadmap) tabs.push({ name: "roadmap", load: async () => roadmapText(card) });
+  for (const path of card.files) {
+    tabs.push({ name: fileName(path), load: () => fetchFile(path) });
+    if (/\/(plan|fix)\.md$/.test(path)) {
+      tabs.push({ name: "review", load: async () => section(await fetchFile(path), "Review") || "No review yet." });
+    }
+  }
+  return tabs;
+};
+
+const fetchFile = async (path) => {
+  const response = await fetch(`/api/file?path=${encodeURIComponent(path)}`);
+  if (!response.ok) throw new Error(`cannot read ${path}`);
+  return response.text();
+};
+
+const showTab = async (tab) => {
+  currentTab = tab.name;
+  for (const button of $("tabs").children) button.setAttribute("aria-selected", String(button.dataset.name === tab.name));
+  try {
+    $("doc").innerHTML = renderMarkdown(await tab.load());
+  } catch (err) {
+    $("doc").textContent = err.message;
+  }
+};
+
+const renderPanel = () => {
+  const card = state.cards.find((c) => c.folder === selected);
+  if (!card) {
+    closePanel();
+    return;
+  }
+  $("panel-title").textContent = `${card.n} ${card.title}`;
+  const tabs = tabsFor(card);
+  $("tabs").replaceChildren(...tabs.map((tab) => {
+    const button = el("button", "tab", tab.name);
+    button.type = "button";
+    button.setAttribute("role", "tab");
+    button.dataset.name = tab.name;
+    button.addEventListener("click", () => showTab(tab));
+    return button;
+  }));
+  if (!tabs.length) {
+    $("doc").textContent = "No files yet.";
+    return;
+  }
+  showTab(tabs.find((t) => t.name === currentTab) || tabs.find((t) => t.name === "spec") || tabs[0]);
+};
+
+const openCard = (folder) => {
+  if (selected !== folder) currentTab = null;
+  selected = folder;
+  $("panel").hidden = false;
+  renderBoard();
+  renderPanel();
+};
+
+const closePanel = () => {
+  selected = null;
+  $("panel").hidden = true;
+  if (state) renderBoard();
+};
+
+// ---------- Level ----------
+const setLevel = async (level) => {
+  const response = await fetch("/api/level", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ level }),
+  });
+  const data = await response.json();
+  if (!response.ok) throw new Error(data.error);
+  state.level = data.level;
+  showGates(data.level);
+  $("level-note").textContent = `Level set to ${data.level} (specs/settings.md).`;
+  setTimeout(() => { $("level-note").textContent = ""; }, NOTE_MS);
+};
+
+// ---------- Polling ----------
+const poll = async () => {
+  try {
+    const response = await fetch("/api/state", { cache: "no-store" });
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    const next = await response.json();
+    $("conn").hidden = true;
+    if (!state || next.hash !== state.hash) {
+      state = next;
+      render();
+    }
+  } catch (err) {
+    $("conn").hidden = false;
+  } finally {
+    setTimeout(poll, POLL_MS);
+  }
+};
+
+$("level").addEventListener("input", (event) => showGates(Number(event.target.value)));
+$("level").addEventListener("change", (event) => {
+  setLevel(Number(event.target.value)).catch((err) => {
+    $("level-note").textContent = `Could not set the level: ${err.message}`;
+    $("level").value = state.level;
+    showGates(state.level);
+  });
+});
+$("close").addEventListener("click", closePanel);
+document.addEventListener("keydown", (event) => {
+  if (event.key === "Escape" && selected) closePanel();
+});
+poll();
+</script>
+</body>
+</html>
