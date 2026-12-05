@@ -1,6 +1,6 @@
 # Build the roadmap automatically
 
-Status: Approved · Created: 2026-12-05 · Approved: 2026-12-05
+Status: Done · Created: 2026-12-05 · Approved: 2026-12-05 · Done: 2026-12-05
 
 ## Why
 

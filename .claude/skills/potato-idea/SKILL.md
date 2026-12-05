@@ -20,7 +20,7 @@ Turn an idea into a roadmap of small features that the normal flow can build. Ne
 5. **Level 3-4.** For each feature, ask the questions its spec will need (behaviour, edge cases, success criteria), in the same rounds, so the automatic run doesn't stop.
 6. **Write.** `specs/roadmap.md` from the template: Product, Decisions (one line per answer, `(decided by agent)` where you picked), Features table, Out of scope. For each new feature run `T new "<title>"` and write `brief.md` in its folder (format at the end of the template): the goal and every answer that concerns it. Append mode: keep existing rows, numbers and folders; add new rows at the end. Run `T roadmap --check` and fix until it prints `OK`.
 7. **Approve.** Level 1-3: show Product and the feature list (10 lines max) and the path, then one `AskUserQuestion`: `Approve` / `Changes` (details through "Other"). Changes: apply, check, ask again. Level 4: don't ask; log `Roadmap approved by agent at level 4` under Decisions. Set `Status: Approved · Created: <date> · Approved: <today>`.
-8. Reply in one line: path, feature count, and `Next: /potato specs/<first open folder>` (level 1-2) or `Next: /potato-flow` to build the roadmap (level 3-4).
+8. Reply in one line: path, feature count, and `Next: /potato specs/<first open folder>` (level 1-2) or `Next: /potato-flow` (build mode: spec, plan, implement, review, evaluate and commit for every feature) (level 3-4).
 
 ## Rules
 

@@ -82,6 +82,16 @@ It stops and tells you the next step when the spec or plan is not approved, a st
 
 On the Pro plan, turn on dynamic workflows in `/config` first.
 
+### Automatic build
+
+At level 3 or 4, `/potato-flow` with no folder runs build mode: it builds the whole approved roadmap (`specs/roadmap.md`) without you. `/potato` offers it when the roadmap is approved.
+
+- **What it does.** For each unfinished feature in roadmap order, it runs `/potato-spec`, `/potato-plan`, `/potato-implement`, `/potato-review`, `/potato-evaluate` and `/potato-ship`, each in a fresh agent. A feature waits until every feature in its Needs column is Done. The agent approves specs and plans itself and logs every question it decided as `decided by agent at level N`.
+- **Checks.** Review findings and evaluation failures go back to implement, up to 2 rounds per feature (`--rounds N`). The evaluator starts the app and checks each Given/When/Then scenario like a user.
+- **Git.** Each feature is committed on the current branch, or on a new `build/<slug>` branch when you start on the default branch. It never pushes, merges or opens a pull request.
+- **Where it stops.** Level below 3, roadmap missing or not approved, uncommitted changes outside `specs/` before a feature starts, a round limit, a question with no safe answer, a failed or stopped step, a step that changes nothing, or the step limit. Each stop shows the reason and a `Next:` line. Run `/potato-flow` again to resume from the first unfinished step; finished features are not redone.
+- **End.** It logs features done and left, the number of decisions the agent made, and a `Next:` line. Watch it with `/workflows`.
+
 ### Example
 
 ```text
@@ -127,6 +137,7 @@ python3 .claude/skills/potato-spec/scripts/spectool.py find
 | Skill | What it does |
 |---|---|
 | `/potato-commit` | Writes a Conventional Commits message for your changes and commits after you approve. No AI co-author. |
+| `/potato-evaluate` | Starts the app and checks each acceptance scenario of a reviewed feature like a user (browser tool when configured, else curl, the CLI or tests). Failures become plan steps. Build mode runs it after review. |
 | `/potato-format-md` | Reformats Markdown files for readability without changing the content. |
 | `/potato-language` | Proofreads text and fixes its style. |
 

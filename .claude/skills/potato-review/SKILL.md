@@ -24,7 +24,7 @@ Judge the work as an outsider: does the code do what the spec says, is the evide
    - weakened tests: skipped, deleted or loosened assertions
    - code rules: read each `.claude/rules/*.md` whose `paths:` match a changed file, and report violations in changed lines only, one finding per broken rule line (not per file), with the rule file and a short quote in Finding (`rules/python.md`: "never a bare except"). Severity `low`, or `medium` when the rule protects correctness or security. Skip generated and vendored files (`node_modules`, `bin`, `obj`, `dist`, lock files) and anything the project's CLAUDE.md or linter config allows.
    No other style or taste comments. For a large diff, split it by area with `Agent`.
-6. **Record.** Add or replace `## Review` at the end of `R`:
+6. **Record.** Remove any old `## Review`, then add the new one at the end of `R`:
 
    ```
    ## Review

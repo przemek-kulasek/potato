@@ -16,10 +16,10 @@ Route the user to the right potato step and run it. Decide the step yourself; as
 1. **Level.** Argument is `level N`: run `T level N`, show its output, and stop. Argument has `--level N`: remove it, check N is 1-4, and use it for this run only (`L` = N). Else `L` from `T level`.
 2. **Context.** No `CLAUDE.md`, `.claude/CLAUDE.md` or `AGENTS.md`, and the repo has code (`git ls-files` lists source files): run the `potato-context` skill first, then continue.
 3. **Pick the step** from the argument:
-   - **None**: run `T next --level L`. `nothing open` and no `specs/` folders: ask for the idea in plain text and stop. Else show the lines and ask one `AskUserQuestion` with the first line as `(Recommended)` and up to 3 others.
+   - **None**: run `T next --level L`. `nothing open` and no `specs/` folders: ask for the idea in plain text and stop. Level 3-4 and `T roadmap` shows `"status": "Approved"` with a feature not `done`: offer `/potato-flow` (build mode: builds the whole roadmap) as `(Recommended)` first. Else show the lines and ask one `AskUserQuestion` with the first line as `(Recommended)` and up to 3 others.
    - **Folder or number** (`specs/NNN-slug`, `NNN`): run `T next <it> --level L`. Exit 2: show the list it prints and stop. `done`: say so, then show `T next --level L`.
    - **Text**: classify it with the table below. Unsure between two kinds: one `AskUserQuestion`, most likely kind first.
-4. **Run it.** `/potato-flow <folder>`: run the potato-flow workflow with the Workflow tool, argument `<folder>`. Any `/potato-<skill> <arg>`: run that skill with the Skill tool. Add `level L` to the argument when `--level` was given.
+4. **Run it.** `/potato-flow <folder>`: run the potato-flow workflow with the Workflow tool, argument `<folder>`. `/potato-flow` (build mode): run it with no folder, `--level L` when `--level` was given. Any `/potato-<skill> <arg>`: run that skill with the Skill tool. Add `level L` to the argument when `--level` was given.
 5. **End** with one line `Next: /potato <folder>` for the folder the step worked on (`Next: /potato` when there is none).
 
 ## Classify text

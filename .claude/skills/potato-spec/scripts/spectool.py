@@ -19,6 +19,12 @@ Usage (stdlib only):
                                          or "nothing open"; --level overrides the stored level for this run;
                                          exit 2 when the folder does not exist; a folder with only brief.md
                                          and/or research.md goes to the spec step
+  spectool.py build [--reviews-json J] [--rounds N] [--level N] [--root DIR]
+                                         print the next build mode step over specs/roadmap.md as JSON: action
+                                         "run" (folder, step = spec/plan/implement/review/evaluate/ship) or
+                                         "stop" (message, next, findings), plus level, hash, done, left and
+                                         agent_decisions; J = {"specs/NNN-slug": {"review": N, "evaluate": N}}
+                                         (a number counts reviews), runs so far per feature; --rounds = limit (2)
   spectool.py roadmap [--check] [--root DIR]
                                          print specs/roadmap.md as JSON {status, product, features: [{n, title,
                                          folder, needs, state}]}; state = backlog (no approved spec), plan,
@@ -36,6 +42,7 @@ import hashlib
 import json
 import os
 import re
+import subprocess
 import sys
 
 SECTIONS = ["Why", "User stories", "Requirements", "Edge cases", "Success criteria",
@@ -49,7 +56,10 @@ STORY_RE = re.compile(r"^###\s+US\d+\b.*\(P\d\)")
 GWT_RE = re.compile(r"\bgiven\b.*\bwhen\b.*\bthen\b", re.I)
 STATUS_RE = re.compile(r"^Status:\s*(\w+)", re.M)
 VERDICT_RE = re.compile(r"\bVerdict:\s*(\w+)")
+RESULT_RE = re.compile(r"\bResult:\s*(\w+)")
+AGENT_RE = re.compile(r"decided by (the )?agent", re.I)
 OPEN_STEP_RE = re.compile(r"^\s*-\s*\[ \]\s*\*\*S\d+", re.M)
+EVAL_DONE_RE = re.compile(r"^\s*-\s*\[x\]\s*\*\*S\d+\*\*\s*\(eval E\d+\)", re.M | re.I)
 LEVEL_RE = re.compile(r"^Level:\s*(\S+)", re.M)
 DEFAULT_LEVEL = 2
 LEVELS = {1: "Guided", 2: "Balanced", 3: "Auto", 4: "Full"}
@@ -117,6 +127,29 @@ def verdict(path):
     return m.group(1) if m else "?"
 
 
+def review_findings(text: str) -> list[str]:
+    """Finding rows ('| F...') of the '## Review' section."""
+    return [line for line in section(text, "Review").splitlines() if line.startswith("| F")]
+
+
+def section_after(text: str, later: str, earlier: str) -> bool:
+    """True when '## later' comes after '## earlier' in text (both present)."""
+    positions = [re.search(rf"^##\s+{re.escape(name)}\s*$", text, re.M) for name in (later, earlier)]
+    return all(positions) and positions[0].start() > positions[1].start()
+
+
+def evaluation(path: str) -> str:
+    """Result from the '## Evaluation' section: Pass, Fail, '?' (no result) or '-' (no section or file)."""
+    if not os.path.isfile(path):
+        return "-"
+    with open(path, encoding="utf-8") as f:
+        body = section(f.read(), "Evaluation")
+    if not body:
+        return "-"
+    m = RESULT_RE.search(body)
+    return m.group(1) if m else "?"
+
+
 def state(folder, reviews=0, rounds=2):
     """Status of a feature or fix folder plus the next potato-flow step."""
     fix_path = os.path.join(folder, "fix.md")
@@ -126,9 +159,10 @@ def state(folder, reviews=0, rounds=2):
     if os.path.isfile(path):
         with open(path, encoding="utf-8") as f:
             text = f.read()
-    findings = [line for line in section(text, "Review").splitlines() if line.startswith("| F")]
+    findings = review_findings(text)
     st = {"kind": kind, "spec": status(os.path.join(folder, "spec.md")), "plan": status(os.path.join(folder, "plan.md")),
           "fix": status(fix_path), "open": None, "outcome": None, "evidence": None, "verdict": verdict(path),
+          "evaluation": evaluation(path),
           "findings": [], "hash": hashlib.sha256(text.encode()).hexdigest(),
           "action": "stop", "step": "", "message": "", "next": ""}
     ship = ("Review passed.", f"Next: /potato {folder}")
@@ -375,6 +409,136 @@ def roadmap(root, check_only):
     return 0
 
 
+class GitError(Exception):
+    """git could not report the working tree status."""
+
+
+def git_dirty(root: str) -> list[str]:
+    """Tracked files changed outside specs/; [] when clean. Raises GitError when git fails."""
+    try:
+        out = subprocess.run(["git", "-C", root, "status", "--porcelain", "--untracked-files=no"],
+                             capture_output=True, text=True, timeout=30)
+    except (OSError, subprocess.SubprocessError) as err:
+        raise GitError(f"git status failed: {err}") from err
+    if out.returncode != 0:
+        reason = out.stderr.strip() or f"exit {out.returncode}"
+        raise GitError(f"git status failed: {reason}")
+    paths = [line[3:].split(" -> ")[-1].strip('"') for line in out.stdout.splitlines() if line.strip()]
+    return [p for p in paths if not p.startswith("specs/")]
+
+
+def count_agent_decisions(root: str, features: list[dict]) -> int:
+    """Lines that log a decision made by the agent in the roadmap and the features' spec and plan files."""
+    paths = [os.path.join(root, "specs", "roadmap.md")]
+    for r in features:
+        paths += [os.path.join(root, r["folder"], name) for name in ("spec.md", "plan.md")]
+    n = 0
+    for path in paths:
+        if os.path.isfile(path):
+            with open(path, encoding="utf-8") as f:
+                n += sum(1 for line in f if AGENT_RE.search(line))
+    return n
+
+
+def eval_fixes_unreviewed(text: str, result: str) -> bool:
+    """True when steps added by a failed evaluation are ticked and the review predates that evaluation.
+
+    potato-review and potato-evaluate write their section at the end of plan.md, so the later section is the newer.
+    """
+    return (result == "Fail" and bool(EVAL_DONE_RE.search(section(text, "Steps")))
+            and section_after(text, "Evaluation", "Review"))
+
+
+def build_step(folder: str, runs: dict, rounds: int) -> tuple[str, str, list[str]]:
+    """(step, stop_message, findings) for one roadmap feature; step is "" when the build must stop."""
+    st = state(folder)
+    if st["spec"] not in ("Approved", "Done"):
+        return "spec", "", []
+    if st["plan"] != "Approved":
+        return "plan", "", []
+    with open(os.path.join(folder, "plan.md"), encoding="utf-8") as f:
+        text = f.read()
+    if st["verdict"] == "Changes" and runs["review"] >= rounds:
+        return "", f"{folder}: round limit ({rounds}) reached without a passing review.", review_findings(text)
+    if st["verdict"] == "Pass" and st["evaluation"] == "Fail" and runs["evaluate"] >= rounds:
+        rows = [line for line in section(text, "Evaluation").splitlines()
+                if line.startswith("| E") and re.search(r"\|\s*Fail\s*\|", line, re.I)]
+        return "", f"{folder}: round limit ({rounds}) reached without a passing evaluation.", rows
+    if st["open"] or not st["outcome"]:
+        return "implement", "", []
+    if st["verdict"] != "Pass" or eval_fixes_unreviewed(text, st["evaluation"]):
+        return "review", "", []
+    if st["evaluation"] == "Pass":
+        return "ship", "", []
+    return "evaluate", "", []
+
+
+def build(root: str, runs_json: str, rounds: int, level: int | None) -> dict:
+    """Next build mode step over the roadmap, as a dict."""
+    level = level if level is not None else read_level(root)
+    out = {"action": "stop", "folder": "", "step": "", "message": "", "next": "", "findings": [],
+           "level": level, "hash": "", "done": 0, "left": 0, "agent_decisions": 0}
+
+    def stop(message, next_line, findings=None):
+        out.update(message=message, next=next_line, findings=findings or [])
+        return out
+
+    if level < 3:
+        return stop(f"Build mode needs level 3 or 4 (level is {level}).", "Next: /potato level 3")
+    data, problems = parse_roadmap(root)
+    if data is None:
+        return stop("No roadmap (specs/roadmap.md).", "Next: /potato <your app idea>")
+    if data["status"] != "Approved":
+        return stop(f"Roadmap not approved (Status: {data['status']}).", "Next: /potato to approve it")
+    if problems:
+        return stop("Roadmap has problems.", "Next: fix specs/roadmap.md (spectool.py roadmap --check)", problems)
+    try:
+        runs_all = json.loads(runs_json or "{}")
+    except ValueError as err:
+        return stop(f"Invalid --reviews-json: {err}.", "Next: rerun /potato-flow")
+    if not isinstance(runs_all, dict):
+        return stop("Invalid --reviews-json: expected an object {folder: runs}.", "Next: rerun /potato-flow")
+    features = sorted(data["features"], key=lambda r: r["n"])
+    done = {r["n"] for r in features if r["state"] == "done"}
+    out.update(done=len(done), left=len(features) - len(done),
+               agent_decisions=count_agent_decisions(root, features))
+    left = [r for r in features if r["n"] not in done]
+    if not left:
+        return stop(f"Build finished: {len(done)} of {len(features)} features done.",
+                    "Next: review the commits on this branch, then push when ready")
+    ready = [r for r in left if all(n in done for n in r["needs"])]
+    if not ready:
+        blocked = [f"feature {r['n']} needs {', '.join(str(n) for n in r['needs'] if n not in done)}" for r in left]
+        return stop("Every feature left waits for one that is not Done.",
+                    "Next: fix the Needs column in specs/roadmap.md, then /potato-flow", blocked)
+    r = ready[0]
+    folder = os.path.normpath(os.path.join(root, r["folder"]))
+    key = os.path.normpath(r["folder"])
+    raw = runs_all.get(key, runs_all.get(r["folder"], 0))
+    runs = {"review": raw, "evaluate": 0} if isinstance(raw, int) else \
+        {"review": int(raw.get("review", 0)), "evaluate": int(raw.get("evaluate", 0))}
+    step, message, findings = build_step(folder, runs, rounds) if os.path.isdir(folder) else ("spec", "", [])
+    digest = hashlib.sha256(key.encode())
+    for name in ("spec.md", "plan.md"):
+        path = os.path.join(folder, name)
+        if os.path.isfile(path):
+            with open(path, "rb") as f:
+                digest.update(f.read())
+    out.update(folder=key, hash=digest.hexdigest())
+    if not step:
+        return stop(message, f"Next: /potato {key} to decide on the findings, then /potato-flow to continue",
+                    findings)
+    try:
+        dirty = git_dirty(root) if step in ("spec", "plan") else []
+    except GitError as err:
+        return stop(f"Cannot check for uncommitted changes: {err}.", "Next: fix git, then /potato-flow")
+    if dirty:
+        return stop("Uncommitted changes outside specs/. Commit or stash them first.",
+                    "Next: commit or stash, then /potato-flow", dirty)
+    out.update(action="run", step=step)
+    return out
+
+
 def find(query, root):
     words = slugify(query).split("-") if query else []
     for d in folders(root):
@@ -473,7 +637,8 @@ def main():
     check_only = "--check" in sys.argv
     if check_only:
         sys.argv.remove("--check")
-    if len(sys.argv) < 2 or sys.argv[1] not in ("new", "find", "check", "state", "level", "next", "roadmap"):
+    runs_json = arg("--reviews-json", "{}")
+    if len(sys.argv) < 2 or sys.argv[1] not in ("new", "find", "check", "state", "level", "next", "roadmap", "build"):
         print(__doc__)
         return 2
     cmd, rest = sys.argv[1], sys.argv[2:]
@@ -481,6 +646,11 @@ def main():
         new(" ".join(rest), root, fix)
     elif cmd == "roadmap":
         return roadmap(root, check_only)
+    elif cmd == "build":
+        if level_arg is not None and not (level_arg.isdigit() and int(level_arg) in LEVELS):
+            print(f"Level must be 1, 2, 3 or 4, not {level_arg}.")
+            return 2
+        print(json.dumps(build(root, runs_json, rounds, int(level_arg) if level_arg else None)))
     elif cmd == "find":
         find(" ".join(rest), root)
     elif cmd == "check" and rest:
