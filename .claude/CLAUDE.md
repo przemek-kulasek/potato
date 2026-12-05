@@ -9,7 +9,8 @@ A toolset for agentic development, built as Claude Code skills. It targets AI-fo
 - `.claude/workflows/<name>.js`: Claude Code dynamic workflows, started as `/<name>`. `potato-flow.js` loops implement and review; its status logic lives in `spectool.py state`.
 - `specs/settings.md`: the project autonomy level (`Level: 1-4`, default 2), read and set by `spectool.py level`; every flow skill reads it.
 - `specs/roadmap.md`: product, decisions and features in build order, written by potato-idea; `spectool.py roadmap [--check]` parses and checks it.
-- `specs/NNN-slug/`: brief.md (interview answers from potato-idea), research.md, spec.md, plan.md per feature; `specs/NNN-fix-slug/fix.md` per fix. Flow: context, idea (new app or epic), research, spec, plan, implement, review, ship (fix is the short path).
+- `specs/architecture.md`: stack, components, data model, hosting and local environment, written by potato-architect, read by potato-plan.
+- `specs/NNN-slug/`: brief.md (interview answers from potato-idea), research.md, spec.md, plan.md per feature; `specs/NNN-fix-slug/fix.md` per fix. Flow: context, idea (new app or epic), architect, research, spec, plan, implement, review, ship (fix is the short path).
 
 ## Commands
 
@@ -18,6 +19,7 @@ A toolset for agentic development, built as Claude Code skills. It targets AI-fo
 - Check a spec: `python3 .claude/skills/potato-spec/scripts/spectool.py check specs/NNN-slug/spec.md`
 - Each script prints its usage when run with no arguments.
 - There is no test suite yet. Test scripts against sample files in a scratch directory, not in this repo.
+- Test a skill end to end with `claude -p "/<skill> <args>" --allowedTools ...` in a scratch repo; the copied `.claude/settings.json` allow rules are ignored in an untrusted folder.
 
 ## Conventions
 

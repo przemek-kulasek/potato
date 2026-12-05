@@ -14,10 +14,10 @@ Decide HOW to build the approved spec and write it down so any fresh session can
 ## Steps
 
 1. **Gate.** Level `L` = `level N` in the argument, else the first line of `T level`. Folder from the argument, else `T find`. `spec.md` must say `Status: Approved`. If not, reply `Spec not approved. Run /potato-spec specs/NNN-slug first.` and stop.
-2. **Read first.** CLAUDE.md, `spec.md`, `research.md` and an existing `plan.md` if present.
+2. **Read first.** CLAUDE.md, `spec.md`, `research.md`, `specs/architecture.md` if it says `Status: Approved`, and an existing `plan.md` if present.
 3. **Explore.** Find the code the spec touches, the patterns to follow, what to reuse, and how to build and test (CLAUDE.md, manifests, CI). For a large codebase use `Agent` (Explore) per area.
 4. **Draft** `plan.md` from the template:
-   - Context: real paths and what changes in each.
+   - Context: real paths and what changes in each; the architecture's local environment and data model when the file exists.
    - Approach: the design and why, in a few sentences.
    - Steps: small, ordered, each keeps the code working, each with `covers R#` and a `check:` command. Tests come with or before the code they test.
    - Validation: exact commands and expected output that prove the spec end to end.
@@ -33,6 +33,7 @@ Decide HOW to build the approved spec and write it down so any fresh session can
 
 - Self-contained: real repo paths, exact commands, terms explained. No "see the other doc", no "as discussed".
 - Decide, don't defer: no "TBD" or "choose later". Unknowns become questions in step 5.
+- Follow an approved `specs/architecture.md`; log every step that departs from it in the Decision log with the reason; never edit that file.
 - Simplest design that meets the spec. Reuse what exists. No features or abstractions the spec doesn't ask for.
 - Validation proves behaviour (a command and its output), not just "code exists".
 - Everything decided in the chat goes into the file.

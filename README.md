@@ -62,14 +62,15 @@ At levels 3 and 4, questions after the interview are decided by the agent (the r
 |---|---|---|---|
 | 1 | `/potato-context` | Writes a short CLAUDE.md with what the code doesn't show. Once per project. | `CLAUDE.md` |
 | 2 | `/potato-idea` | For a new app or a large epic: asks about users, features, stack, data, auth, hosting and quality bar, then writes a roadmap of small features in build order (a walking skeleton first for a new app), one spec folder with a `brief.md` each, then asks for approval. | `specs/roadmap.md`, `brief.md` |
-| 3 | `/potato-research` | Researches documents, the codebase or the web, with a source for every finding. | `research.md` |
-| 4 | `/potato-spec` | Asks questions until the spec is complete (WHAT and WHY), then asks for approval. | `spec.md` |
-| 5 | `/potato-plan` | Splits the spec into small, checkable steps, then asks for approval. | `plan.md` |
-| 6 | `/potato-implement` | Builds the plan on a feature branch and proves every requirement. | Code, `plan.md` |
-| 7 | `/potato-review` | Rechecks the work against the spec and finds bugs. | Review in `plan.md` |
-| 8 | `/potato-ship` | Marks the work done, saves lessons to CLAUDE.md, commits, pushes and opens a PR. | Commit, PR |
+| 3 | `/potato-architect` | After the roadmap: compares 2-3 whole-system designs in a scored table (stack, components, data model, hosting, ease of running and hosting, cost, local environment) and picks one that is easy and cheap to host and run locally. In an existing repo it records the current architecture. Never deploys. Plans follow it. | `specs/architecture.md` |
+| 4 | `/potato-research` | Researches documents, the codebase or the web, with a source for every finding. | `research.md` |
+| 5 | `/potato-spec` | Asks questions until the spec is complete (WHAT and WHY), then asks for approval. | `spec.md` |
+| 6 | `/potato-plan` | Splits the spec into small, checkable steps, then asks for approval. | `plan.md` |
+| 7 | `/potato-implement` | Builds the plan on a feature branch and proves every requirement. | Code, `plan.md` |
+| 8 | `/potato-review` | Rechecks the work against the spec and finds bugs. | Review in `plan.md` |
+| 9 | `/potato-ship` | Marks the work done, saves lessons to CLAUDE.md, commits, pushes and opens a PR. | Commit, PR |
 
-Research is optional. The idea step runs only for a new app or an epic; a single feature starts at the spec.
+Research is optional. The idea and architect steps run only for a new app or an epic; a single feature starts at the spec.
 
 ### Bugs and small changes
 
@@ -77,7 +78,7 @@ Research is optional. The idea step runs only for a new app or an epic; a single
 
 ### Hands-off implement and review
 
-`/potato-flow specs/NNN-slug` is a Claude Code dynamic workflow that replaces steps 5 and 6. `/potato` starts it at level 2 and up. It runs `/potato-implement`, then `/potato-review`, each in a fresh agent, in the background. When the review says `Changes needed`, the findings go back to implement and the loop runs again, up to 2 rounds (`--rounds N` to change). For a fix it runs the review only.
+`/potato-flow specs/NNN-slug` is a Claude Code dynamic workflow that replaces steps 7 and 8. `/potato` starts it at level 2 and up. It runs `/potato-implement`, then `/potato-review`, each in a fresh agent, in the background. When the review says `Changes needed`, the findings go back to implement and the loop runs again, up to 2 rounds (`--rounds N` to change). For a fix it runs the review only.
 
 It stops and tells you the next step when the spec or plan is not approved, a step needs your answer, a step changes nothing, the round limit is reached, or the review passes (`Next: /potato specs/NNN-slug`). When an agent needs a permission you haven't granted, the run pauses and asks you. It never commits, pushes or ships. Watch it with `/workflows`.
 
@@ -111,13 +112,14 @@ The first line writes the spec, and each `/potato 4` runs the next step: the pla
 /potato
 ```
 
-The first line runs `/potato-idea`: it asks about the idea in rounds, writes `specs/roadmap.md` with the features in build order (feature 1 is a walking skeleton: project setup, test runner, one start command, CLAUDE.md, one end-to-end check), creates a folder with a `brief.md` per feature, and asks you to approve. Then `/potato` takes the first open feature through spec, plan, implement, review and ship. Check the roadmap format with `python3 .claude/skills/potato-spec/scripts/spectool.py roadmap --check`.
+The first line runs `/potato-idea`: it asks about the idea in rounds, writes `specs/roadmap.md` with the features in build order (feature 1 is a walking skeleton: project setup, test runner, one start command, CLAUDE.md, one end-to-end check), creates a folder with a `brief.md` per feature, and asks you to approve. Then `/potato` runs `/potato-architect`, which writes `specs/architecture.md` (the chosen design, host, monthly cost and one local start command) and asks you to approve it. After that `/potato` takes the first open feature through spec, plan, implement, review and ship. Check the roadmap format with `python3 .claude/skills/potato-spec/scripts/spectool.py roadmap --check`.
 
 ### Files
 
 ```text
 specs/
   roadmap.md      product, decisions, features in build order (from /potato-idea)
+  architecture.md stack, components, data model, hosting, local environment (from /potato-architect)
   004-export-orders-csv/
     brief.md      the interview answers for this feature (from /potato-idea)
     research.md   findings with sources (optional)

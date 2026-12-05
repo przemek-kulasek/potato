@@ -16,7 +16,10 @@ Usage (stdlib only):
   spectool.py next [FOLDER|NNN] [--level N] [--root DIR]
                                          print the command for the folder's next step (or "done"); with no
                                          folder, one line per unfinished folder ("specs/NNN-slug  status  next")
-                                         or "nothing open"; --level overrides the stored level for this run;
+                                         or "nothing open"; with an approved specs/roadmap.md and no approved
+                                         specs/architecture.md, first "specs/architecture.md
+                                         architecture:<status>  /potato-architect"; --level overrides the
+                                         stored level for this run;
                                          exit 2 when the folder does not exist; a folder with only brief.md
                                          and/or research.md goes to the spec step
   spectool.py build [--reviews-json J] [--rounds N] [--level N] [--root DIR]
@@ -299,6 +302,10 @@ def next_cmd(target, root, level):
         print(next_step(folder, level))
         return 0
     open_ = 0
+    arch = os.path.normpath(os.path.join(root, "specs", "architecture.md"))
+    if status(os.path.join(root, "specs", "roadmap.md")) == "Approved" and status(arch) != "Approved":
+        open_ += 1
+        print(f"{arch}  architecture:{status(arch)}  /potato-architect")
     for d in folders(root):
         p = os.path.normpath(os.path.join(root, "specs", d))
         cmd = next_step(p, level)
