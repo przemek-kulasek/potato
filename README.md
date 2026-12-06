@@ -112,7 +112,7 @@ The first line writes the spec, and each `/potato 4` runs the next step: the pla
 /potato
 ```
 
-The first line runs `/potato-idea`: it asks about the idea in rounds, writes `specs/roadmap.md` with the features in build order (feature 1 is a walking skeleton: project setup, test runner, one start command, CLAUDE.md, one end-to-end check), creates a folder with a `brief.md` per feature, and asks you to approve. Then `/potato` runs `/potato-architect`, which writes `specs/architecture.md` (the chosen design, host, monthly cost and one local start command) and asks you to approve it. After that `/potato` takes the first open feature through spec, plan, implement, review and ship. Check the roadmap format with `python3 .claude/skills/potato-spec/scripts/spectool.py roadmap --check`.
+The first line runs `/potato-idea`: it asks about the idea in rounds, writes `specs/roadmap.md` with the features in build order (feature 1 is a walking skeleton: project setup, test runner, the local environment with one start command, structured logs, a health check, CLAUDE.md, one end-to-end check; no deploy), creates a folder with a `brief.md` per feature, and asks you to approve. Then `/potato` runs `/potato-architect`, which writes `specs/architecture.md` (the chosen design, host, monthly cost and one local start command) and asks you to approve it. After that `/potato` takes the first open feature through spec, plan, implement, review and ship. Check the roadmap format with `python3 .claude/skills/potato-spec/scripts/spectool.py roadmap --check`.
 
 ### Files
 

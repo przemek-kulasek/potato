@@ -11,6 +11,8 @@
 
 <!-- Exact commands with flags. The test command is the most useful line in this file. -->
 - Install: `<command>`
+- Start: `<command>` (health check: `<url or command>`, logs: <where to read them>)
+  <!-- Not a service (CLI, library, script): delete the health check part. -->
 - Build: `<command>`
 - Test all: `<command>`
 - Test one file: `<command>`

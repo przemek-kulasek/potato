@@ -17,8 +17,10 @@ Status: Draft · Created: <YYYY-MM-DD>
 ## Features
 
 <!-- Build order. One spec folder per feature, each small enough for one spec and one plan.
-     New project: feature 1 is the walking skeleton (project setup, test runner, one command to
-     start the app, CLAUDE.md, one end-to-end check). Needs = comma-separated feature numbers or -.
+     New project: feature 1 is the walking skeleton (project setup, test runner, the local environment
+     from specs/architecture.md with one command to start the app and its services, structured logs,
+     a health check if it runs as a service, naming the failing service when unhealthy, CLAUDE.md, one end-to-end check; no deploy).
+     Needs = comma-separated feature numbers or -.
      Appending: keep existing rows and numbers, add new rows at the end. -->
 
 | # | Feature | Folder | Needs |

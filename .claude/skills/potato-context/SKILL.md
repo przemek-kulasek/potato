@@ -14,7 +14,7 @@ Template: `${CLAUDE_SKILL_DIR}/template.md`.
 ## Steps
 
 1. **Target.** Use the existing `CLAUDE.md` or `.claude/CLAUDE.md` (not both: if both exist, ask which to keep). None: create `./CLAUDE.md`. Only `AGENTS.md` exists: create `CLAUDE.md` starting with `@AGENTS.md` and add only what is missing.
-2. **Scan.** README, manifests (`package.json`, `pyproject.toml`, `Cargo.toml`, `go.mod`, `Makefile`, ...), CI config, lint and format config, `.claude/` (skills, hooks, settings), existing `CLAUDE.md`, `AGENTS.md`, `.cursorrules`, `.github/copilot-instructions.md`, and `git log --oneline -20`. Note commands, the test setup, conventions and traps.
+2. **Scan.** README, manifests (`package.json`, `pyproject.toml`, `Cargo.toml`, `go.mod`, `Makefile`, ...), CI config, lint and format config, `.claude/` (skills, hooks, settings), existing `CLAUDE.md`, `AGENTS.md`, `.cursorrules`, `.github/copilot-instructions.md`, and `git log --oneline -20`. Note commands (including the start command, its health check and where logs go), the test setup, conventions and traps.
 3. **Ask** only what the scan can't answer (one `AskUserQuestion`, max 4, recommended option first; repeat for more): project purpose and priorities, missing or unclear commands, boundaries (ask first / never), conventions that break from the defaults. Skip anything already known.
 4. **Draft** from the template. Existing file: keep what is still true, cut what is stale, wrong or derivable from the code, add what is missing. Check every command and path against the repo.
 5. **Approve.** Show the full proposed file (or the diff for an existing one) and the line count. One `AskUserQuestion`: `Approve` / `Changes`.
