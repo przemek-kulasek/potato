@@ -13,8 +13,8 @@ const USAGE = 'Usage: /potato-flow specs/NNN-slug [--rounds N] [--level N], or /
 const STATE = 'python3 .claude/skills/potato-spec/scripts/spectool.py state'
 const BUILD = 'python3 .claude/skills/potato-spec/scripts/spectool.py build'
 const BUILD_STEPS = ['spec', 'plan', 'implement', 'review', 'evaluate', 'ship']
-// Implement and review need the strongest model; the other steps follow a template.
-const STEP_MODEL = { spec: 'sonnet', plan: 'sonnet', evaluate: 'sonnet', ship: 'sonnet' }
+// Review needs the strongest model; implement follows an approved plan, the other steps follow a template.
+const STEP_MODEL = { spec: 'sonnet', plan: 'sonnet', implement: 'sonnet', evaluate: 'sonnet', ship: 'sonnet' }
 const STATUS_OPTS = { label: 'status', model: 'haiku', effort: 'low' }
 const PHASES = { spec: 'Spec', plan: 'Plan', implement: 'Implement', review: 'Review', evaluate: 'Evaluate', ship: 'Ship' }
 

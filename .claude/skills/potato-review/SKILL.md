@@ -38,6 +38,8 @@ Judge the work as an outsider: does the code do what the spec says, is the evide
    | F1 | high | `path:line` | R2 | what is wrong and how it shows |
    ```
 
+   Level 3-4, Pass, and the diff changes only Markdown (docs, skills without scripts, rules), nothing a user can run: also replace any `## Evaluation` with one at the end of `plan.md` holding `Date: <YYYY-MM-DD> · Result: Pass · Started with: none` and one row `| E0 | all | not needed | Pass | nothing to run: <why> |`, so the build skips potato-evaluate.
+
    Severity: `high` (requirement not met, bug, security), `medium` (weak evidence, scope creep), `low` (worth fixing, not blocking). Any high or medium means `Changes needed`. No findings: write `No findings.`
 8. **Decide.** Pass: reply in one line with `Next: /potato specs/NNN-slug`. Changes needed: show the findings table and ask one `AskUserQuestion` (level 3-4: take `Hand to implement` without asking and log it under Review as decided by agent):
    - `Hand to implement (Recommended)`: add each finding as a new `- [ ]` step in `plan.md` Steps (`**S#** (review F1): ...`), reply `Next: /potato specs/NNN-slug`. The plan stays approved: these steps came from your choice.
