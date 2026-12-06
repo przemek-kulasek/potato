@@ -1,0 +1,14 @@
+{
+  "name": "potato",
+  "owner": {
+    "name": "Przemyslaw Kulasek"
+  },
+  "description": "The potato plugin: a spec-driven agentic development flow for Claude Code.",
+  "plugins": [
+    {
+      "name": "potato",
+      "source": "./plugin",
+      "description": "Spec-driven agentic development flow for Claude Code: router, flow skills, hooks, build workflow, code rules and a terse output style."
+    }
+  ]
+}

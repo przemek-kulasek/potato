@@ -7,6 +7,7 @@ A toolset for agentic development, built as Claude Code skills. It targets AI-fo
 - `.claude/skills/<name>/SKILL.md`: one skill per folder, named `potato-*`, plus the `potato` router (`/potato`), which picks and runs the next step. Templates sit next to SKILL.md, helper scripts in `scripts/`.
 - `.claude/rules/<language>.md`: per-file-type rules, loaded only for files matching their `paths:` globs.
 - `.claude/workflows/<name>.js`: Claude Code dynamic workflows, started as `/<name>`. `potato-flow.js` loops implement and review; its status logic lives in `spectool.py state`.
+- `plugin/`: the Claude Code plugin, generated from `.claude/` by `scripts/build_plugin.py` (skills renamed `potato-x` to `x`, so `/potato:spec`). Never edit it by hand; change `.claude/` or `packaging/` and rebuild. `packaging/` holds the hand-written plugin parts (`plugin.json`, `hooks.json`, `bin/potato-spectool`, `evals/`); `.claude-plugin/marketplace.json` makes the repo a marketplace.
 - `specs/settings.md`: the project autonomy level (`Level: 1-4`, default 2), read and set by `spectool.py level`; every flow skill reads it.
 - `specs/roadmap.md`: product, decisions and features in build order, written by potato-idea; `spectool.py roadmap [--check]` parses and checks it.
 - `specs/architecture.md`: stack, components, data model, hosting and local environment, written by potato-architect, read by potato-plan.
@@ -17,6 +18,8 @@ A toolset for agentic development, built as Claude Code skills. It targets AI-fo
 - Syntax check all helper scripts: `python3 -m py_compile .claude/skills/*/scripts/*.py`
 - Syntax check workflows: `node --check .claude/workflows/*.js`
 - Check a spec: `python3 .claude/skills/potato-spec/scripts/spectool.py check specs/NNN-slug/spec.md`
+- Rebuild the plugin after changing `.claude/` or `packaging/`: `python3 scripts/build_plugin.py`; `--check` exits 1 when `plugin/` is stale.
+- Validate the plugin: `claude plugin validate plugin` (and `claude plugin validate .` for the marketplace).
 - Each script prints its usage when run with no arguments.
 - There is no test suite yet. Test scripts against sample files in a scratch directory, not in this repo.
 - Test a skill end to end with `claude -p "/<skill> <args>" --allowedTools ...` in a scratch repo; the copied `.claude/settings.json` allow rules are ignored in an untrusted folder.

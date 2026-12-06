@@ -1,0 +1,12 @@
+{
+  "name": "potato",
+  "version": "0.1.0",
+  "description": "Spec-driven agentic development: idea, architecture, spec, plan, implement, review and ship, each step in a Markdown file under specs/, with a router (/potato), autonomy levels and a hands-off build workflow.",
+  "author": {
+    "name": "Przemyslaw Kulasek"
+  },
+  "homepage": "https://github.com/przemek-kulasek/potato",
+  "repository": "https://github.com/przemek-kulasek/potato",
+  "license": "MIT",
+  "keywords": ["spec-driven", "sdlc", "workflow", "planning", "review", "agentic"]
+}

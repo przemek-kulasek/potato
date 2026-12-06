@@ -144,6 +144,7 @@ python3 .claude/skills/potato-spec/scripts/spectool.py find
 | `/potato-evaluate` | Starts the app and checks each acceptance scenario of a reviewed feature like a user (browser tool when configured, else curl, the CLI or tests). Failures become plan steps. Build mode runs it after review. |
 | `/potato-format-md` | Reformats Markdown files for readability without changing the content. |
 | `/potato-language` | Proofreads text and fixes its style. |
+| `/potato-setup` | Copies the code rules into `.claude/rules/` and a default `specs/settings.md` into a project, skipping files that exist. In the plugin it is `/potato:setup`, the step after install. |
 | `/potato-tidy` | Finds drift (rule violations, dead code, stale docs, open low review findings) and opens up to 5 fix folders for `/potato-fix`. `/potato-tidy schedule` runs it weekly with `/schedule`; scheduled runs deliver a draft PR on a `tidy/<date>` branch. |
 
 **Code rules.** `.claude/rules/` holds path-scoped rules that Claude Code loads when it works on a matching file: `clean-code.md` for every code file (CSS and HTML included), plus one file each for C#, Blazor, Python, Rust, JavaScript, TypeScript, React, CSS, HTML, SQL and shell. Each file lists its sources. `/potato-review` reports rule violations in changed lines. Your project's CLAUDE.md and linter config win over these rules.
@@ -152,4 +153,19 @@ python3 .claude/skills/potato-spec/scripts/spectool.py find
 
 ## Install
 
-The skills live in `.claude/skills/`. To use them in another project, copy or symlink the `potato` and `potato-*` folders into that project's `.claude/skills/`, or into `~/.claude/skills/` for all your projects. Copy all the flow skills together, since they share the helper script in `potato-spec/scripts/`. For `/potato-flow`, also copy `.claude/workflows/potato-flow.js` and the `spectool.py` allow rule from `.claude/settings.json`. For the board, copy `potato-board` too (it imports `potato-spec/scripts/spectool.py`). For cleanup, copy `potato-tidy` too (it imports the same helper) and its `tidytool.py` allow rule. For the code rules, copy `.claude/rules/` into that project's `.claude/rules/`. For terse replies, copy `.claude/output-styles/potato.md` and add `"outputStyle": "potato"` to that project's `.claude/settings.json`. Requires Python 3 (standard library only) and, for PRs, the GitHub CLI `gh`.
+Install potato as a Claude Code plugin. In your project, run:
+
+```sh
+claude plugin marketplace add przemek-kulasek/potato
+claude plugin install potato@potato
+```
+
+The first command adds this repo as a marketplace (a local path to a clone works too). The second installs the plugin, with every skill, the `/potato:flow` workflow, the hooks and the output style. Add `--scope project` to the install to share it with your team through `.claude/settings.json`.
+
+Then run `/potato:setup` once in the project. It copies the code rules into `.claude/rules/` and writes `specs/settings.md` with level 2. It never overwrites a file that exists and lists what it copied and skipped, so you can run it again after an upgrade to add new rule files.
+
+In the plugin, the skills drop the `potato-` prefix: `/potato:spec`, `/potato:plan`, `/potato:review`, and so on. The router stays `/potato`. Turn on terse replies with `/config`, or add `"outputStyle": "potato:potato"` to `.claude/settings.json`. The plugin cannot add permission rules, so the skills ask before they run their helper scripts. Requires Python 3 (standard library only) and, for PRs, the GitHub CLI `gh`.
+
+**Develop potato.** The `.claude/` folder in this repo is the source, and this repo uses it directly with the `potato-*` names. `plugin/` is generated from it: after changing `.claude/` or `packaging/` (the hand-written `plugin.json`, `hooks.json`, `bin/` and `evals/`), run `python3 scripts/build_plugin.py`. `python3 scripts/build_plugin.py --check` fails when `plugin/` is stale, and `claude plugin validate plugin` checks the result. `claude plugin eval plugin --allow-tools Bash` runs the smoke eval.
+
+**Without the plugin.** To use the repo copy in another project, copy or symlink the `potato` and `potato-*` folders into that project's `.claude/skills/`, or into `~/.claude/skills/` for all your projects. Copy all the flow skills together, since they share the helper script in `potato-spec/scripts/`. For `/potato-flow`, also copy `.claude/workflows/potato-flow.js` and the `spectool.py` allow rule from `.claude/settings.json`. For the board, copy `potato-board` too (it imports `potato-spec/scripts/spectool.py`). For cleanup, copy `potato-tidy` too (it imports the same helper) and its `tidytool.py` allow rule. For the code rules, copy `.claude/rules/` into that project's `.claude/rules/`. For terse replies, copy `.claude/output-styles/potato.md` and add `"outputStyle": "potato"` to that project's `.claude/settings.json`. Requires Python 3 (standard library only) and, for PRs, the GitHub CLI `gh`.
