@@ -67,7 +67,7 @@ At levels 3 and 4, questions after the interview are decided by the agent (the r
 | 5 | `/potato-spec` | Asks questions until the spec is complete (WHAT and WHY), then asks for approval. | `spec.md` |
 | 6 | `/potato-plan` | Splits the spec into small, checkable steps, then asks for approval. | `plan.md` |
 | 7 | `/potato-implement` | Builds the plan on a feature branch and proves every requirement. | Code, `plan.md` |
-| 8 | `/potato-review` | Rechecks the work against the spec and finds bugs. | Review in `plan.md` |
+| 8 | `/potato-review` | Rechecks the work against the spec, finds bugs, and runs `/security-review` when the diff touches auth, input, secrets or dependencies. | Review in `plan.md` |
 | 9 | `/potato-ship` | Marks the work done, saves lessons to CLAUDE.md, commits, pushes and opens a PR. | Commit, PR |
 
 Research is optional. The idea and architect steps run only for a new app or an epic; a single feature starts at the spec.
