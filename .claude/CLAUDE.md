@@ -8,6 +8,7 @@ A toolset for agentic development, built as Claude Code skills. It targets AI-fo
 - `.claude/rules/<language>.md`: per-file-type rules, loaded only for files matching their `paths:` globs.
 - `.claude/workflows/<name>.js`: Claude Code dynamic workflows, started as `/<name>`. `potato-flow.js` loops implement and review; its status logic lives in `spectool.py state`.
 - `plugin/`: the Claude Code plugin, generated from `.claude/` by `scripts/build_plugin.py` (skills renamed `potato-x` to `x`, so `/potato:spec`). Never edit it by hand; change `.claude/` or `packaging/` and rebuild. `packaging/` holds the hand-written plugin parts (`plugin.json`, `hooks.json`, `bin/potato-spectool`, `evals/`); `.claude-plugin/marketplace.json` makes the repo a marketplace.
+- `packaging/evals/`: eval cases for `claude plugin eval` (`case.yaml`, `scaffold.sh`, `graders/`), seeded from `_fixtures/` and graded by `_shared/evalgrade.py`; `scripts/run_evals.py` runs them plus one build and writes `.eval-results/<time>/report.json`. Fixtures must never hold a `case.yaml` or `prompt.md` (cases are found recursively). Review fixtures store the seeded-bug keywords hashed in `.eval/expect.txt` (make the lines with `evalgrade.py hash WORD...`), so an agent cannot read the answer.
 - `specs/settings.md`: the project autonomy level (`Level: 1-4`, default 2), read and set by `spectool.py level`; every flow skill reads it.
 - `specs/roadmap.md`: product, decisions and features in build order, written by potato-idea; `spectool.py roadmap [--check]` parses and checks it.
 - `specs/architecture.md`: stack, components, data model, hosting and local environment, written by potato-architect, read by potato-plan.
@@ -15,7 +16,9 @@ A toolset for agentic development, built as Claude Code skills. It targets AI-fo
 
 ## Commands
 
-- Syntax check all helper scripts: `python3 -m py_compile .claude/skills/*/scripts/*.py`
+- Syntax check all helper scripts: `python3 -m py_compile .claude/skills/*/scripts/*.py scripts/*.py packaging/evals/_shared/evalgrade.py`
+- Check the eval graders: `python3 packaging/evals/_shared/evalgrade.py selftest`
+- Run the evals (costs money, a few USD): `python3 scripts/run_evals.py [skills|build|all] [--runs 3] [--max-cost-usd C]`
 - Syntax check workflows: `node --check .claude/workflows/*.js`
 - Check a spec: `python3 .claude/skills/potato-spec/scripts/spectool.py check specs/NNN-slug/spec.md`
 - Rebuild the plugin after changing `.claude/` or `packaging/`: `python3 scripts/build_plugin.py`; `--check` exits 1 when `plugin/` is stale.

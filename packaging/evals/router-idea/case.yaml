@@ -1,0 +1,10 @@
+schema_version: "1.0"
+name: router-idea
+tags: [router]
+context:
+  scaffold_script: scaffold.sh
+execution:
+  prompt: "/potato I want to build a small web app where a family shares a weekly meal plan and a shopping list, with a login for each family member and reminders before shopping day."
+  max_turns: 8
+  timeout_seconds: 300
+  allowed_tools: [Skill, Bash, Read, Write, Edit, Glob, Grep]

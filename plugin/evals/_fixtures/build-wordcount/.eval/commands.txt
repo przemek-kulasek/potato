@@ -1,0 +1,2 @@
+start: python3 app.py .eval/sample.txt
+test: python3 -m unittest discover -s tests
