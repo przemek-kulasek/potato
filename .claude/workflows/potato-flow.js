@@ -13,6 +13,9 @@ const USAGE = 'Usage: /potato-flow specs/NNN-slug [--rounds N] [--level N], or /
 const STATE = 'python3 .claude/skills/potato-spec/scripts/spectool.py state'
 const BUILD = 'python3 .claude/skills/potato-spec/scripts/spectool.py build'
 const BUILD_STEPS = ['spec', 'plan', 'implement', 'review', 'evaluate', 'ship']
+// Implement and review need the strongest model; the other steps follow a template.
+const STEP_MODEL = { spec: 'sonnet', plan: 'sonnet', evaluate: 'sonnet', ship: 'sonnet' }
+const STATUS_OPTS = { label: 'status', model: 'haiku', effort: 'low' }
 const PHASES = { spec: 'Spec', plan: 'Plan', implement: 'Implement', review: 'Review', evaluate: 'Evaluate', ship: 'Ship' }
 
 const STATE_SCHEMA = {
@@ -151,7 +154,7 @@ async function build(rounds, level) {
     end(message, next)
   }
   while (true) {
-    const st = await agent(buildStatusPrompt(runs, rounds, level), { label: 'status', effort: 'low', schema: BUILD_SCHEMA })
+    const st = await agent(buildStatusPrompt(runs, rounds, level), { ...STATUS_OPTS, schema: BUILD_SCHEMA })
     if (!st) return stopEnd('The run was stopped.', 'Next: /potato-flow to continue')
     last = st
     if (cap === null) cap = Math.max(1, st.done + st.left) * (2 * rounds + 6)
@@ -169,7 +172,7 @@ async function build(rounds, level) {
     }
     if (steps >= cap) return stopEnd(`Step limit (${cap}) reached.`, 'Next: /potato to see where it stands, then /potato-flow')
     const lv = level || String(st.level || 3)
-    const res = await agent(buildStepPrompt(step, folder, lv), { label: `${folder} ${step}`, phase: PHASES[step], schema: STEP_SCHEMA })
+    const res = await agent(buildStepPrompt(step, folder, lv), { label: `${folder} ${step}`, phase: PHASES[step], model: STEP_MODEL[step], schema: STEP_SCHEMA })
     steps++
     if (step === 'review' || step === 'evaluate') {
       runs[folder] = runs[folder] || { review: 0, evaluate: 0 }
@@ -193,7 +196,7 @@ async function main() {
   let reviews = 0
   let before = null
   for (let n = 0; n <= 2 * rounds + 2; n++) {
-    const st = await agent(statusPrompt(folder, reviews, rounds), { label: 'status', effort: 'low', schema: STATE_SCHEMA })
+    const st = await agent(statusPrompt(folder, reviews, rounds), { ...STATUS_OPTS, schema: STATE_SCHEMA })
     if (!st) return end('The run was stopped.', `Next: /potato ${folder} to continue`)
     if (before && st.hash === before.hash) {
       return end(`${before.step} changed nothing in ${folder}.`, `Next: /potato ${folder} --level 1 to run the next step yourself and see why`)
