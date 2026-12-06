@@ -1,6 +1,6 @@
 export const meta = {
   name: 'potato-flow',
-  description: 'Run the potato implement and review loop on one approved feature, or build the whole approved roadmap at level 3-4 (spec, plan, implement, review, evaluate, commit per feature), each step in a fresh agent',
+  description: 'Run the potato implement and review loop on one approved feature, or build the whole approved roadmap at level 3-4 (spec, plan, implement, review and commit per feature, then evaluate once at the end), each step in a fresh agent',
   whenToUse: 'One feature after /potato-plan is approved: /potato-flow specs/NNN-slug [--rounds N] [--level N], stops before ship. Whole roadmap at level 3-4 after the roadmap is approved: /potato-flow [--rounds N] [--level N], commits per feature, never pushes.',
   phases: [{ title: 'Spec' }, { title: 'Plan' }, { title: 'Implement' }, { title: 'Review' }, { title: 'Evaluate' }, { title: 'Ship' }],
 }
@@ -39,6 +39,16 @@ const STEP_SCHEMA = {
     question: { type: 'string' },
   },
   required: ['status', 'summary'],
+}
+
+const FINAL_SCHEMA = {
+  type: 'object',
+  properties: {
+    status: { type: 'string', enum: ['done', 'failed'] },
+    summary: { type: 'string' },
+    failed: { type: 'array', items: { type: 'string' } },
+  },
+  required: ['status', 'summary', 'failed'],
 }
 
 function parseArgs(a) {
@@ -152,6 +162,7 @@ async function build(rounds, level) {
   const shipped = []
   const stopEnd = (message, next) => {
     if (last) log(summary(last, steps))
+    if (shipped.length) return finalEvaluate(shipped, { message, next })
     end(message, next)
   }
   while (true) {
@@ -165,7 +176,7 @@ async function build(rounds, level) {
     }
     if (st.action !== 'run') {
       log(summary(st, steps))
-      if (st.left === 0 && shipped.length) return finalEvaluate(shipped, st)
+      if (shipped.length) return finalEvaluate(shipped, st)
       return end(st.message, st.next, st.findings)
     }
     const { folder, step } = st
@@ -198,13 +209,15 @@ async function finalEvaluate(folders, st) {
     `Use the Skill tool to run the skill "potato-evaluate" once for each of these folders, in order: ${folders.join(', ')}.`,
     'Pass the argument "<folder> level 3" each time. Start the app once and reuse it across folders when you can.',
     'No user is present: never ask anything; pick the recommended option and log it as decided by agent.',
+    'For each folder whose evaluation fails, change the Status line of its spec.md from Done back to Approved (drop the "· Done: <date>" part), so the next /potato-flow run fixes it.',
     'Never commit, push, merge or open a pull request.',
-    'Return status "done" with a one-line summary that names every folder whose evaluation failed, or "failed" with the cause.',
-  ].join('\n'), { label: 'final evaluate', phase: PHASES.evaluate, model: STEP_MODEL.evaluate, schema: STEP_SCHEMA })
+    'Return status "done" with a one-line summary and "failed" = the folders whose evaluation failed (empty when all passed), or status "failed" with the cause.',
+  ].join('\n'), { label: 'final evaluate', phase: PHASES.evaluate, model: STEP_MODEL.evaluate, schema: FINAL_SCHEMA })
   if (!res) return end('The final evaluation was stopped.', 'Next: /potato-flow to run it again')
   log(`final evaluate: ${res.status}${res.summary ? ` ${res.summary}` : ''}`)
-  return end(st.message, /fail/i.test(res.summary || '') || res.status !== 'done'
-    ? 'Next: /potato-flow to fix the failed evaluations (their plans have new steps)' : st.next)
+  if (res.status !== 'done') log('Next: /potato-flow to run the final evaluation again')
+  else if (res.failed && res.failed.length) log(`Failed evaluations (reopened, new plan steps): ${res.failed.join(', ')}. /potato-flow fixes them.`)
+  return end(st.message, st.next)
 }
 
 async function main() {

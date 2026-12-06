@@ -24,7 +24,7 @@ A toolset for agentic development, built as Claude Code skills. It targets AI-fo
 - Check a spec: `python3 .claude/skills/potato-spec/scripts/spectool.py check specs/NNN-slug/spec.md`
 - Rebuild the plugin after changing `.claude/` or `packaging/`: `python3 scripts/build_plugin.py`; `--check` exits 1 when `plugin/` is stale.
 - Validate the plugin: `claude plugin validate plugin` (and `claude plugin validate .` for the marketplace).
-- Each script prints its usage when run with no arguments.
+- Each script's usage is in its module docstring. Most print it when run with no arguments; `setuptool.py` and `board.py` act at once (setup copies files, the board starts a server), so read their docstring instead.
 - There is no test suite yet. Test scripts against sample files in a scratch directory, not in this repo.
 - Test a skill end to end with `claude -p "/<skill> <args>" --allowedTools ...` in a scratch repo; the copied `.claude/settings.json` allow rules are ignored in an untrusted folder.
 

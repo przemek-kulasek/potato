@@ -38,9 +38,12 @@ ART = r"""
      {o}'---------------------'{x}
           {t}p o t a t o{x}
 
-  {t}Feature{x}  /potato:context → research → spec → plan → implement → review → ship
-  {t}Bug{x}      /potato:fix → review (if risky) → ship
-  {d}Files in specs/NNN-slug/, status Draft → Approved → Done. You approve spec, plan and every git step.{x}
+  {t}Start{x}  /potato <idea, feature, bug or NNN>   works out the next step and runs it
+  {t}Level{x}  /potato level 1-4                     1 asks most, 3-4 build the roadmap alone
+  {t}Build{x}  /potato:flow                          build the approved roadmap (level 3-4)
+  {t}Board{x}  /potato board                         see every feature and its status
+  {d}Flow: idea → architect → spec → plan → implement → review → ship. Bugs: /potato:fix.{x}
+  {d}Files live in specs/. Nothing is pushed or merged without you.{x}
 """
 
 

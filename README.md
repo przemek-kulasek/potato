@@ -46,8 +46,8 @@ The first line writes the spec; each `/potato 4` runs the next step: plan, then 
 ## Process overview
 
 ```text
-idea → architect → research → spec → plan → implement → review → evaluate → ship
-                                              (fix: the short path for bugs)
+idea → architect → research → spec → plan → implement → review → ship
+                       (fix: the short path for bugs; evaluate: once at the end of a build)
 ```
 
 | Step | Output |
@@ -58,7 +58,7 @@ idea → architect → research → spec → plan → implement → review → e
 | Implement, review, evaluate | Code, progress, evidence and a verdict in `plan.md` |
 | Ship | A commit, then a push and pull request after you confirm |
 
-`Status:` lines gate the flow (`Draft`, `Approved`, `Done`). `/potato-flow` loops implement and review in fresh agents, and at level 3-4 builds the whole approved roadmap with one commit per feature. No level pushes, merges or opens a pull request without asking you.
+`Status:` lines gate the flow (`Draft`, `Approved`, `Done`). `/potato-flow` loops implement and review in fresh agents, and at level 3-4 builds the whole approved roadmap with one commit per feature, then checks the running app once at the end. No level pushes, merges or opens a pull request without asking you.
 
 ## Learn more
 

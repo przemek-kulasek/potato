@@ -165,7 +165,7 @@ def state(folder, reviews=0, rounds=2):
     findings = review_findings(text)
     st = {"kind": kind, "spec": status(os.path.join(folder, "spec.md")), "plan": status(os.path.join(folder, "plan.md")),
           "fix": status(fix_path), "open": None, "outcome": None, "evidence": None, "verdict": verdict(path),
-          "evaluation": evaluation(path),
+          "evaluation": evaluation(path), "reopened": False,
           "findings": [], "hash": hashlib.sha256(text.encode()).hexdigest(),
           "action": "stop", "step": "", "message": "", "next": ""}
     ship = ("Review passed.", f"Next: /potato {folder}")
@@ -199,7 +199,10 @@ def state(folder, reviews=0, rounds=2):
         return stop("Spec not approved.", f"Next: run /potato {folder} first")
     if st["plan"] != "Approved":
         return stop("Plan not approved.", f"Next: run /potato {folder} first")
-    if st["verdict"] == "Pass":
+    st["reopened"] = bool(st["open"]) or eval_fixes_unreviewed(text, st["evaluation"])
+    if st["verdict"] == "Pass" and not st["reopened"]:
+        if st["evaluation"] == "Fail":
+            return stop("Review passed, but the last evaluation failed.", f"Next: /potato-evaluate {folder}")
         return stop(*ship)
     if st["verdict"] == "Changes" and reviews >= rounds:
         return stop(f"Round limit ({rounds}) reached without a pass.",
@@ -269,8 +272,8 @@ def next_step(folder, level):
         return f"/potato-spec {folder}"
     if st["plan"] != "Approved":
         return f"/potato-plan {folder}"
-    if st["verdict"] == "Pass":
-        return f"/potato-ship {folder}"
+    if st["verdict"] == "Pass" and not st["reopened"]:
+        return f"/potato-evaluate {folder}" if st["evaluation"] == "Fail" else f"/potato-ship {folder}"
     step = "implement" if st["verdict"] == "Changes" or st["open"] or not st["outcome"] else "review"
     return f"/potato-flow {folder}" if flow else f"/potato-{step} {folder}"
 
@@ -320,7 +323,7 @@ def next_cmd(target, root, level):
 ROW_RE = re.compile(r"^\|(.*)\|\s*$")
 
 
-def roadmap_state(folder):
+def roadmap_state(folder: str) -> str:
     """Where a roadmap feature stands: backlog, plan, implement, review, ship or done."""
     if not os.path.isdir(folder):
         return "backlog"
@@ -331,54 +334,49 @@ def roadmap_state(folder):
         return "backlog"
     if st["plan"] != "Approved":
         return "plan"
-    if st["verdict"] == "Pass":
+    if st["verdict"] == "Pass" and not st["reopened"]:
         return "ship"
     if st["verdict"] == "Changes" or st["open"] or not st["outcome"]:
         return "implement"
     return "review"
 
 
-def parse_roadmap(root):
-    """(data, problems) for specs/roadmap.md; data is None when the file is missing."""
-    path = os.path.join(root, "specs", "roadmap.md")
-    if not os.path.isfile(path):
-        return None, [f"{path}: missing (write it with /potato-idea)"]
-    with open(path, encoding="utf-8") as f:
-        text = f.read()
-    problems = []
-    m = STATUS_RE.search(text)
-    if not m:
-        problems.append("missing 'Status:' line under the title")
-    title = re.search(r"^#\s+(?:Roadmap:\s*)?(.+?)\s*$", text, re.M)
-    for name in ("Product", "Decisions", "Features", "Out of scope"):
-        if not re.search(rf"^##\s+{re.escape(name)}\s*$", text, re.M):
-            problems.append(f"missing section '## {name}'")
+def feature_rows(text: str) -> list[dict]:
+    """Rows of the '## Features' table: number, title, folder and the raw Needs entries."""
     rows = []
     for line in section(text, "Features").splitlines():
-        r = ROW_RE.match(line.strip())
-        if not r:
+        match = ROW_RE.match(line.strip())
+        if not match:
             continue
-        cells = [c.strip().strip("`").strip() for c in r.group(1).split("|")]
+        cells = [c.strip().strip("`").strip() for c in match.group(1).split("|")]
         if len(cells) < 4 or not cells[0].isdigit():
             continue
-        needs = [] if cells[3] in ("-", "", "None") else [x.strip() for x in cells[3].split(",")]
+        needs = [] if cells[3] in ("-", "", "None") else [need.strip() for need in cells[3].split(",")]
         rows.append({"n": int(cells[0]), "title": cells[1], "folder": cells[2], "needs": needs})
-    if re.search(r"^##\s+Features\s*$", text, re.M) and not rows:
-        problems.append("no feature table '| # | Feature | Folder | Needs |' in '## Features'")
-    numbers = [r["n"] for r in rows]
+    return rows
+
+
+def check_features(rows: list[dict], root: str) -> list[str]:
+    """Problems with numbers, folders and Needs; turns each row's Needs into known feature numbers."""
+    problems = []
+    numbers = [row["n"] for row in rows]
     for n in sorted({n for n in numbers if numbers.count(n) > 1}):
         problems.append(f"feature {n}: duplicate number")
-    for r in rows:
-        if not os.path.isdir(os.path.join(root, r["folder"])):
-            problems.append(f"feature {r['n']}: folder {r['folder']} does not exist")
-        good = []
-        for x in r["needs"]:
-            if not x.isdigit() or int(x) not in numbers:
-                problems.append(f"feature {r['n']}: needs {x}, which is not in the table")
+    for row in rows:
+        if not os.path.isdir(os.path.join(root, row["folder"])):
+            problems.append(f"feature {row['n']}: folder {row['folder']} does not exist")
+        known = []
+        for need in row["needs"]:
+            if not need.isdigit() or int(need) not in numbers:
+                problems.append(f"feature {row['n']}: needs {need}, which is not in the table")
             else:
-                good.append(int(x))
-        r["needs"] = good
-    graph = {r["n"]: r["needs"] for r in rows}
+                known.append(int(need))
+        row["needs"] = known
+    return problems
+
+
+def find_cycles(graph: dict[int, list[int]]) -> list[str]:
+    """Each cycle in the Needs graph as 'a -> b -> a', sorted."""
     seen, cycles = {}, set()
 
     def visit(n, path):
@@ -388,27 +386,54 @@ def parse_roadmap(root):
         if seen.get(n) == 2:
             return
         seen[n] = 1
-        for x in graph.get(n, []):
-            visit(x, path + [n])
+        for need in graph.get(n, []):
+            visit(need, path + [n])
         seen[n] = 2
     for n in graph:
         visit(n, [])
-    problems += [f"cycle in Needs: {c}" for c in sorted(cycles)]
-    for r in rows:
-        r["state"] = roadmap_state(os.path.normpath(os.path.join(root, r["folder"])))
-    data = {"status": m.group(1) if m else "?", "product": title.group(1) if title else "",
+    return sorted(cycles)
+
+
+def parse_roadmap(root: str) -> tuple[dict | None, list[str]]:
+    """(data, problems) for specs/roadmap.md; data is None when the file is missing."""
+    path = os.path.join(root, "specs", "roadmap.md")
+    if not os.path.isfile(path):
+        return None, [f"{path}: missing (write it with /potato-idea)"]
+    with open(path, encoding="utf-8") as f:
+        text = f.read()
+    problems = []
+    status_match = STATUS_RE.search(text)
+    if not status_match:
+        problems.append("missing 'Status:' line under the title")
+    title = re.search(r"^#\s+(?:Roadmap:\s*)?(.+?)\s*$", text, re.M)
+    for name in ("Product", "Decisions", "Features", "Out of scope"):
+        if not re.search(rf"^##\s+{re.escape(name)}\s*$", text, re.M):
+            problems.append(f"missing section '## {name}'")
+    rows = feature_rows(text)
+    if re.search(r"^##\s+Features\s*$", text, re.M) and not rows:
+        problems.append("no feature table '| # | Feature | Folder | Needs |' in '## Features'")
+    problems += check_features(rows, root)
+    problems += [f"cycle in Needs: {c}" for c in find_cycles({row["n"]: row["needs"] for row in rows})]
+    for row in rows:
+        row["state"] = roadmap_state(os.path.normpath(os.path.join(root, row["folder"])))
+    data = {"status": status_match.group(1) if status_match else "?", "product": title.group(1) if title else "",
             "summary": section(text, "Product"), "features": rows}
     return data, problems
 
 
-def roadmap(root, check_only):
+def roadmap_check(root: str) -> int:
+    """Print the roadmap's problems and OK or NOT OK; exit code 1 when there are problems."""
     data, problems = parse_roadmap(root)
-    if check_only:
-        for p in problems:
-            print(p)
-        print(f"NOT OK: {len(problems)} problem(s)" if problems else
-              f"OK: roadmap valid ({len(data['features'])} features)")
-        return 1 if problems else 0
+    for problem in problems:
+        print(problem)
+    print(f"NOT OK: {len(problems)} problem(s)" if problems else
+          f"OK: roadmap valid ({len(data['features'])} features)")
+    return 1 if problems else 0
+
+
+def roadmap_json(root: str) -> int:
+    """Print the parsed roadmap as JSON; exit code 2 when the file is missing."""
+    data, problems = parse_roadmap(root)
     if data is None:
         print(problems[0])
         return 2
@@ -523,8 +548,12 @@ def build(root: str, runs_json: str, rounds: int, level: int | None) -> dict:
     folder = os.path.normpath(os.path.join(root, r["folder"]))
     key = os.path.normpath(r["folder"])
     raw = runs_all.get(key, runs_all.get(r["folder"], 0))
-    runs = {"review": raw, "evaluate": 0} if isinstance(raw, int) else \
-        {"review": int(raw.get("review", 0)), "evaluate": int(raw.get("evaluate", 0))}
+    try:
+        runs = {"review": int(raw), "evaluate": 0} if not isinstance(raw, dict) else \
+            {"review": int(raw.get("review", 0)), "evaluate": int(raw.get("evaluate", 0))}
+    except (TypeError, ValueError):
+        return stop(f"Bad --reviews-json value for {key}: {raw!r}.",
+                    "Next: pass a number or {\"review\": N, \"evaluate\": N} per folder, then run again")
     step, message, findings = build_step(folder, runs, rounds) if os.path.isdir(folder) else ("spec", "", [])
     digest = hashlib.sha256(key.encode())
     for name in ("spec.md", "plan.md"):
@@ -653,7 +682,7 @@ def main():
     if cmd == "new" and rest:
         new(" ".join(rest), root, fix)
     elif cmd == "roadmap":
-        return roadmap(root, check_only)
+        return roadmap_check(root) if check_only else roadmap_json(root)
     elif cmd == "build":
         if level_arg is not None and not (level_arg.isdigit() and int(level_arg) in LEVELS):
             print(f"Level must be 1, 2, 3 or 4, not {level_arg}.")

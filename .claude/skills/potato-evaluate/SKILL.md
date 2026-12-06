@@ -38,6 +38,6 @@ Judge the feature from the outside: does the running app do what each scenario s
 
 ## Rules
 
-- Test the app, not the code: don't read the diff to decide a result, and don't change code, tests or the spec.
+- Test the app, not the code: don't read the diff to decide a result, and don't change code, tests or the spec. The one exception: when the caller asks, set a failed feature's spec Status from Done back to Approved.
 - A scenario you can't run (missing data, external service) is Fail with the reason, not Pass.
 - Level 3-4: never ask. Level 1-2: ask (one `AskUserQuestion`) only when CLAUDE.md gives no start command and you cannot find one.

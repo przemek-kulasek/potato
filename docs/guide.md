@@ -61,7 +61,7 @@ Build features in small, reviewable steps. Each step writes a Markdown file into
 | 8 | `/potato-review` | Rechecks the work against the spec, finds bugs, and runs `/security-review` when the diff touches auth, input, secrets or dependencies. | Review in `plan.md` |
 | 9 | `/potato-ship` | Marks the work done, saves lessons to CLAUDE.md, commits, pushes and opens a PR. | Commit, PR |
 
-Research is optional. The idea and architect steps run only for a new app or an epic; a single feature starts at the spec. Bugs take the short path through `/potato-fix` (see [Bugs and small changes](#bugs-and-small-changes)). `/potato-evaluate` runs after review in build mode (see [Helpers](#helpers)). `/potato-flow` runs steps 7 and 8, or the whole roadmap, as a workflow.
+Research is optional. The idea and architect steps run only for a new app or an epic; a single feature starts at the spec. Bugs take the short path through `/potato-fix` (see [Bugs and small changes](#bugs-and-small-changes)). `/potato-evaluate` runs once at the end of a build for every feature it shipped (see [Helpers](#helpers)). `/potato-flow` runs steps 7 and 8, or the whole roadmap, as a workflow.
 
 ## One command: /potato
 
@@ -103,7 +103,7 @@ A gate is a check a step must pass before it runs.
 - **Spec check.** `spectool.py check specs/NNN-slug/spec.md` lists what is still missing (open questions, `[NEEDS CLARIFICATION]` markers, placeholders, empty sections, stories without Given/When/Then). A spec is approved only when it passes.
 - **Roadmap and architecture.** Feature work starts after `specs/roadmap.md` is approved. With an approved roadmap and no approved `specs/architecture.md`, the next step is `/potato-architect`. `spectool.py roadmap --check` lists format problems.
 - **Who approves.** The level decides whether you or the agent approves the roadmap, spec and plan (see the table above).
-- **Review rounds.** When a review says `Changes needed`, implement runs again, up to the round limit (2 by default).
+- **Review rounds.** When a review says `Changes needed`, implement runs again, up to the round limit (2 by default). In build mode one more round runs only when high findings remain.
 - **Git.** `.claude/hooks/guard-main.py` asks for confirmation before a commit to `main`. No step pushes, merges or opens a pull request without asking.
 
 ## Flow steps
@@ -137,8 +137,8 @@ On the Pro plan, turn on dynamic workflows in `/config` first.
 
 At level 3 or 4, `/potato-flow` with no folder runs build mode: it builds the whole approved roadmap (`specs/roadmap.md`) without you. `/potato` offers it when the roadmap is approved. Its next step comes from `spectool.py build`.
 
-- **What it does.** For each unfinished feature in roadmap order, it runs `/potato-spec`, `/potato-plan`, `/potato-implement`, `/potato-review`, `/potato-evaluate` and `/potato-ship`, each in a fresh agent. A feature waits until every feature in its Needs column is Done. The agent approves specs and plans itself and logs every question it decided as `decided by agent at level N`.
-- **Checks.** Review findings and evaluation failures go back to implement, up to 2 rounds per feature (`--rounds N`). The evaluator starts the app and checks each Given/When/Then scenario like a user.
+- **What it does.** For each unfinished feature in roadmap order, it runs `/potato-spec`, `/potato-plan`, `/potato-implement`, `/potato-review` and `/potato-ship`, each in a fresh agent. When the last feature is done, one agent runs `/potato-evaluate` for every feature the run shipped; failures become plan steps that the next `/potato-flow` run fixes. Implement and review use the strongest model (Opus); spec, plan, ship, the final evaluation and the status checks use lighter models (Sonnet, Haiku) to save tokens. A feature waits until every feature in its Needs column is Done. The agent approves specs and plans itself and logs every question it decided as `decided by agent at level N`.
+- **Checks.** Review findings go back to implement, up to 2 reviews per feature (`--rounds N`), plus one more when high findings remain. The final evaluator starts the app and checks each Given/When/Then scenario like a user.
 - **Git.** Each feature is committed on the current branch, or on a new `build/<slug>` branch when you start on the default branch. It never pushes, merges or opens a pull request.
 - **Where it stops.** Level below 3, roadmap missing or not approved, uncommitted changes outside `specs/` before a feature starts, a round limit, a question with no safe answer, a failed or stopped step, a step that changes nothing, or the step limit. Each stop shows the reason and a `Next:` line. Run `/potato-flow` again to resume from the first unfinished step; finished features are not redone.
 - **End.** It logs features done and left, the number of decisions the agent made, and a `Next:` line. Watch it with `/workflows`.
@@ -200,7 +200,7 @@ File formats:
 |---|---|
 | `/potato-board` | Opens a local status board (stdlib Python server on 127.0.0.1, one HTML page, works offline): one card per roadmap feature, spec folder and fix in columns Backlog, Spec, Plan, Building, Review, Done and Bugs, with review verdict, open findings and agent decisions. Click a card to read its files. Updates every 2 seconds while potato works. The level slider sets `specs/settings.md`, the only file it writes. |
 | `/potato-commit` | Writes a Conventional Commits message for your changes and commits after you approve. No AI co-author. |
-| `/potato-evaluate` | Starts the app and checks each acceptance scenario of a reviewed feature like a user (browser tool when configured, else curl, the CLI or tests). Failures become plan steps. Build mode runs it after review. |
+| `/potato-evaluate` | Starts the app and checks each acceptance scenario of a reviewed feature like a user (browser tool when configured, else curl, the CLI or tests). Failures become plan steps. Build mode runs it once at the end. |
 | `/potato-format-md` | Reformats Markdown files for readability without changing the content. |
 | `/potato-language` | Proofreads text and fixes its style. |
 | `/potato-improve` | For potato itself: runs the process evals in a scratch copy, tries one skill edit per round on the weakest case (failed first, else the costliest), keeps it only when the score rises over 3 runs and tokens do not, then shows scores, tokens, time and the diff and asks before applying. `--rounds N` (default 3), `--max-cost-usd C`, `--case GLOB`. |
