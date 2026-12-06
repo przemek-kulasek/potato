@@ -17,7 +17,8 @@ Usage: run_evals.py [skills|build|all] [--runs N] [--max-cost-usd C] [--out DIR]
 
 Writes <out>/report.json:
   {runs, cap_usd, spent_usd,
-   skills: {cases: {name: score}, mean, baseline_mean, baseline: {name: score}, partial, spent_usd},
+   skills: {cases: {name: score}, mean, baseline_mean, baseline: {name: score}, partial, spent_usd,
+            tokens: {name: mean tokens per run with potato}, tokens_total, wall_seconds},
    build: {pass, finished, note, grade, spent_usd,
            metrics: {tokens, wall_seconds, agents, review_rounds, questions}}}
 Transcripts: <out>/skills/traces/<case>-<arm>-<n>.jsonl, <out>/build/stream.jsonl, and the built
@@ -72,6 +73,38 @@ def keep_traces(result: dict, dest: str) -> None:
                     remove_tree(temp)
 
 
+def usage_tokens(usage: dict) -> int:
+    """Input, output and cache tokens of a result event's modelUsage."""
+    return sum(u.get(k, 0) for u in usage.values() for k in
+               ("inputTokens", "outputTokens", "cacheReadInputTokens", "cacheCreationInputTokens"))
+
+
+def trace_tokens(path: str) -> int:
+    """Tokens of one run, from the result event at the end of its trace."""
+    tokens = 0
+    with open(path, encoding="utf-8") as f:
+        for line in f:
+            try:
+                event = json.loads(line)
+            except json.JSONDecodeError:
+                continue
+            if event.get("type") == "result":
+                tokens = usage_tokens(event.get("modelUsage") or {})
+    return tokens
+
+
+def case_tokens(result: dict, traces: str) -> dict:
+    """Mean tokens per run of the with-potato arm of each case, from the kept traces."""
+    tokens = {}
+    for case in result.get("cases", []):
+        runs = case.get("arms", {}).get("with") or []
+        paths = [os.path.join(traces, f"{case['name']}-with-{n}.jsonl") for n in range(1, len(runs) + 1)]
+        counts = [trace_tokens(p) for p in paths if os.path.isfile(p)]
+        if counts:
+            tokens[case["name"]] = round(sum(counts) / len(counts))
+    return tokens
+
+
 def skill_summary(result: dict) -> dict:
     cases, baseline = {}, {}
     for case in result.get("cases", []):
@@ -102,8 +135,12 @@ def run_skills(out: str, runs: int, cap, case) -> dict:
         raise SystemExit(f"run_evals: claude plugin eval wrote no result (exit {code}); see {dest}/eval.log")
     with open(result_path, encoding="utf-8") as f:
         result = json.load(f)
-    keep_traces(result, os.path.join(dest, "traces"))
+    traces = os.path.join(dest, "traces")
+    keep_traces(result, traces)
     summary = skill_summary(result)
+    summary["tokens"] = case_tokens(result, traces)
+    summary["tokens_total"] = sum(summary["tokens"].values())
+    summary["wall_seconds"] = result.get("durationSeconds") or 0
     summary["partial"] = summary["partial"] or code == PARTIAL_EXIT
     return summary
 
@@ -130,9 +167,7 @@ def stream_metrics(path: str) -> dict:
             elif kind == "result":
                 m["result"] = event.get("subtype", "")
                 m["spent_usd"] = round(event.get("total_cost_usd") or 0, 4)
-                usage = event.get("modelUsage") or {}
-                m["tokens"] = sum(u.get(k, 0) for u in usage.values() for k in
-                                  ("inputTokens", "outputTokens", "cacheReadInputTokens", "cacheCreationInputTokens"))
+                m["tokens"] = usage_tokens(event.get("modelUsage") or {})
     m["agents"] = len(agents)
     m["review_rounds"] = sum(1 for a in agents if str(a.get("label", "")).endswith(" review"))
     m["questions"] += sum(1 for a in agents if '"status":"question"' in str(a.get("resultPreview", "")))
@@ -206,10 +241,13 @@ def print_summary(report: dict) -> None:
     if skills:
         for name, score in skills["cases"].items():
             base = skills["baseline"].get(name)
-            print(f"  {name:<12} {score:.2f}" + (f"   without potato {base:.2f}" if base is not None else ""))
+            tokens = skills.get("tokens", {}).get(name)
+            print(f"  {name:<12} {score:.2f}" + (f"   without potato {base:.2f}" if base is not None else "")
+                  + (f"   tokens {tokens}" if tokens is not None else ""))
         base = skills["baseline_mean"]
         print(f"skills: mean {skills['mean']:.2f} with potato, "
               f"{'n/a' if base is None else f'{base:.2f}'} without" + ("  (partial, cap reached)" if skills["partial"] else ""))
+        print(f"skills: tokens {skills.get('tokens_total', 0)} with potato, wall {skills.get('wall_seconds', 0)} s")
     build = report.get("build")
     if build:
         print(f"build: {'pass' if build['pass'] else 'fail'}, {build['note']}" + (f"  {build['grade']}" if build["grade"] else ""))

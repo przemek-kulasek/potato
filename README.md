@@ -144,6 +144,7 @@ python3 .claude/skills/potato-spec/scripts/spectool.py find
 | `/potato-evaluate` | Starts the app and checks each acceptance scenario of a reviewed feature like a user (browser tool when configured, else curl, the CLI or tests). Failures become plan steps. Build mode runs it after review. |
 | `/potato-format-md` | Reformats Markdown files for readability without changing the content. |
 | `/potato-language` | Proofreads text and fixes its style. |
+| `/potato-improve` | For potato itself: runs the process evals in a scratch copy, tries one skill edit per round on the weakest case (failed first, else the costliest), keeps it only when the score rises over 3 runs and tokens do not, then shows scores, tokens, time and the diff and asks before applying. `--rounds N` (default 3), `--max-cost-usd C`, `--case GLOB`. |
 | `/potato-setup` | Copies the code rules into `.claude/rules/` and a default `specs/settings.md` into a project, skipping files that exist. In the plugin it is `/potato:setup`, the step after install. |
 | `/potato-tidy` | Finds drift (rule violations, dead code, stale docs, open low review findings) and opens up to 5 fix folders for `/potato-fix`. `/potato-tidy schedule` runs it weekly with `/schedule`; scheduled runs deliver a draft PR on a `tidy/<date>` branch. |
 
