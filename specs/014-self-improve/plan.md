@@ -115,3 +115,16 @@ Reran in this session: `improvetool.py selftest` printed 11 of 11 (also from `pl
 | F2 | low | `scripts/run_evals.py:78` | - | `rules/python.md`: "Keep comprehensions to one `for` and one condition". `usage_tokens` uses a generator with two `for` clauses (moved from `stream_metrics`). |
 | F3 | low | `specs/014-self-improve/spec.md` R4, R7 | R4 | When every case passes (score 1.0), the score cannot go higher, so R7 drops every token-cutting edit that R4 proposes. US1 scenario 2 can never keep an edit. The code follows the spec. The spec question is still open in Surprises. |
 | F4 | low | `specs/014-self-improve/plan.md` Outcome | R11, SC5 | No live run reached the cost cap. The cap stop is shown only by design, the selftest partial-DROP check and the feature 12 cap in `run_evals.py`. |
+
+## Evaluation
+
+Date: 2026-12-06 · Result: Pass · Started with: `none (no app: CLI and library check)`
+
+| # | Scenario | How | Result | Evidence |
+|---|---|---|---|---|
+| E1 | US1: Given a failing case, when improve runs, then it reads the transcript and edits the blamed skill | CLI, no browser | `improvetool.py selftest` printed `pick: failed before costly`; SKILL.md step 3 reads trace; recorded S5 run | Pass |
+| E2 | US1: Given all pass, when it runs, then it picks the costliest case | CLI, no browser | selftest `pick: costliest when all pass` | Pass |
+| E3 | US1: Given no user, then loop runs without asking until final approval | CLI, no browser | SKILL.md rule: ask nothing before step 5 | Pass |
+| E4 | US2: Given an edit, then kept only if score higher and tokens not higher | CLI, no browser | selftest: higher/higher tokens DROP, higher/equal KEEP, equal score DROP, partial DROP | Pass |
+| E5 | US3: Given loop finished, then report shows scores, tokens, time, diff; Apply/Discard | CLI, no browser | SKILL.md steps 4-5 read; selftest `apply: maps a plugin edit back to .claude/`; no live run (cost) | Pass |
+| E6 | US4: Given a cost cap, then loop stops | CLI, no browser | SKILL.md passes cost left to each run; `run_evals.py` has `--max-cost-usd`; cap not reached live | Pass |

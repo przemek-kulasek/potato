@@ -77,3 +77,16 @@ Security check: not needed (docs only: README.md and docs/guide.md, no auth, inp
 No findings.
 
 Reran every Validation command: `wc -l README.md` → 65; skill loop → no output; `grep -c '—'` → 0 and 0; link loops on README.md and docs/guide.md (from `docs/`) → no output; old README headings all present in the guide (renamed: Under the hood merged into Spec-driven flow, Example to Examples). Line-by-line check of the old README against README.md plus the guide: every non-heading line is kept, except three paragraphs that were extended (level, flow note, hands-off) or lost only their bold lead label when they became sections. Script commands in the guide match each script's usage text; board port 8765 and 403 match `board.py`. No `.claude/rules/` file matches `.md`.
+
+## Evaluation
+
+Date: 2026-12-06 · Result: Pass · Started with: `none (docs only: shell checks)`
+
+| # | Scenario | How | Result | Evidence |
+|---|---|---|---|---|
+| E1 | US1: Given README, then it has what potato is, install, quick usage, process overview, guide link | CLI, no browser | `grep '^#' README.md`: Install, Quick usage, Process overview, Learn more; `grep -c docs/guide.md` 1 | Pass |
+| E2 | SC1: README at most 80 lines | CLI, no browser | `wc -l README.md` printed 65 | Pass |
+| E3 | US2: Given guide, then every detail present (levels, gates, files, scripts, workflow, board, evals, improve) | CLI, no browser | `grep '^#' docs/guide.md` lists all those sections | Pass |
+| E4 | SC2: every skill name in guide | CLI, no browser | skill loop printed nothing | Pass |
+| E5 | SC3: relative links resolve | CLI, no browser | link loops on both files printed nothing | Pass |
+| E6 | R6: no em dashes | CLI, no browser | `grep -c '—'` gave 0 and 0 | Pass |
