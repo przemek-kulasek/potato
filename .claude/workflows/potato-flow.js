@@ -13,8 +13,8 @@ const USAGE = 'Usage: /potato-flow specs/NNN-slug [--rounds N] [--level N], or /
 const STATE = 'python3 .claude/skills/potato-spec/scripts/spectool.py state'
 const BUILD = 'python3 .claude/skills/potato-spec/scripts/spectool.py build'
 const BUILD_STEPS = ['spec', 'plan', 'implement', 'review', 'evaluate', 'ship']
-// Review needs the strongest model; implement follows an approved plan, the other steps follow a template.
-const STEP_MODEL = { spec: 'sonnet', plan: 'sonnet', implement: 'sonnet', evaluate: 'sonnet', ship: 'sonnet' }
+// Implement and review need the strongest model; the other steps follow a template.
+const STEP_MODEL = { spec: 'sonnet', plan: 'sonnet', evaluate: 'sonnet', ship: 'sonnet' }
 const STATUS_OPTS = { label: 'status', model: 'haiku', effort: 'low' }
 const PHASES = { spec: 'Spec', plan: 'Plan', implement: 'Implement', review: 'Review', evaluate: 'Evaluate', ship: 'Ship' }
 
@@ -149,6 +149,7 @@ async function build(rounds, level) {
   let steps = 0
   let cap = null
   let last = null
+  const shipped = []
   const stopEnd = (message, next) => {
     if (last) log(summary(last, steps))
     end(message, next)
@@ -164,6 +165,7 @@ async function build(rounds, level) {
     }
     if (st.action !== 'run') {
       log(summary(st, steps))
+      if (st.left === 0 && shipped.length) return finalEvaluate(shipped, st)
       return end(st.message, st.next, st.findings)
     }
     const { folder, step } = st
@@ -185,8 +187,24 @@ async function build(rounds, level) {
         `Next: answer it with /potato ${folder} --level 1 (or write the answer into the spec or plan), then /potato-flow to resume`)
     }
     if (res.status !== 'done') return stopEnd(`${folder} ${step} failed.`, 'Next: fix the cause, then /potato-flow to resume')
+    if (step === 'ship') shipped.push(folder)
     before = { hash: st.hash, folder, step }
   }
+}
+
+// One evaluate agent for every feature this run shipped, instead of one per feature.
+async function finalEvaluate(folders, st) {
+  const res = await agent([
+    `Use the Skill tool to run the skill "potato-evaluate" once for each of these folders, in order: ${folders.join(', ')}.`,
+    'Pass the argument "<folder> level 3" each time. Start the app once and reuse it across folders when you can.',
+    'No user is present: never ask anything; pick the recommended option and log it as decided by agent.',
+    'Never commit, push, merge or open a pull request.',
+    'Return status "done" with a one-line summary that names every folder whose evaluation failed, or "failed" with the cause.',
+  ].join('\n'), { label: 'final evaluate', phase: PHASES.evaluate, model: STEP_MODEL.evaluate, schema: STEP_SCHEMA })
+  if (!res) return end('The final evaluation was stopped.', 'Next: /potato-flow to run it again')
+  log(`final evaluate: ${res.status}${res.summary ? ` ${res.summary}` : ''}`)
+  return end(st.message, /fail/i.test(res.summary || '') || res.status !== 'done'
+    ? 'Next: /potato-flow to fix the failed evaluations (their plans have new steps)' : st.next)
 }
 
 async function main() {

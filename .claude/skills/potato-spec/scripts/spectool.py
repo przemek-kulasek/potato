@@ -465,7 +465,8 @@ def build_step(folder: str, runs: dict, rounds: int) -> tuple[str, str, list[str
         return "plan", "", []
     with open(os.path.join(folder, "plan.md"), encoding="utf-8") as f:
         text = f.read()
-    if st["verdict"] == "Changes" and runs["review"] >= rounds:
+    high = any(re.search(r"\|\s*high\s*\|", row, re.I) for row in review_findings(text))
+    if st["verdict"] == "Changes" and runs["review"] >= rounds + (1 if high else 0):
         return "", f"{folder}: round limit ({rounds}) reached without a passing review.", review_findings(text)
     if st["verdict"] == "Pass" and st["evaluation"] == "Fail" and runs["evaluate"] >= rounds:
         rows = [line for line in section(text, "Evaluation").splitlines()
@@ -475,8 +476,8 @@ def build_step(folder: str, runs: dict, rounds: int) -> tuple[str, str, list[str
         return "implement", "", []
     if st["verdict"] != "Pass" or eval_fixes_unreviewed(text, st["evaluation"]):
         return "review", "", []
-    if st["evaluation"] == "Pass":
-        return "ship", "", []
+    if st["evaluation"] != "Fail":
+        return "ship", "", []  # the build evaluates all shipped features once at the end
     return "evaluate", "", []
 
 
