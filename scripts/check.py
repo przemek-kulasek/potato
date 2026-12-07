@@ -6,8 +6,8 @@ Usage, from anywhere:
 
 Runs, in order: py_compile on the helper scripts, the test suite in tests/, the eval grader and
 improve loop selftests, `spectool.py roadmap --check`, `node --check` on the workflows,
-`build_plugin.py --check`, and `claude plugin validate plugin`. A check whose tool (node, claude)
-is not installed is skipped with a note. Prints one line per check and the output of each failed
+ShellCheck on the shell scripts outside plugin/, `build_plugin.py --check`, and
+`claude plugin validate plugin`. A check whose tool (node, shellcheck, claude) is not installed is skipped with a note. Prints one line per check and the output of each failed
 one; exits 1 when any check fails, else 0. Runs no eval and spends no money.
 """
 import glob
@@ -19,6 +19,7 @@ import sys
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 PY = sys.executable
 TIMEOUT = 600
+SKIP_DIRS = {".git", "node_modules", "__pycache__", ".eval-results"}
 
 
 def python_scripts() -> list[str]:
@@ -30,10 +31,20 @@ def python_scripts() -> list[str]:
     return sorted(found)
 
 
+def shell_scripts() -> list[str]:
+    """Bash scripts outside plugin/ (a build copy): eval scaffolds, sample setups and helpers."""
+    found = []
+    for base, dirs, names in os.walk(ROOT):
+        dirs[:] = [d for d in dirs if d not in SKIP_DIRS and not (base == ROOT and d == "plugin")]
+        found += [os.path.join(base, n) for n in names if n.endswith(".sh")]
+    return sorted(found)
+
+
 def checks() -> list[tuple[str, list[str] | None, str]]:
     """(name, command or None when its tool is missing, why it is skipped)."""
     node = shutil.which("node")
     claude = shutil.which("claude")
+    shellcheck = shutil.which("shellcheck")
     workflows = sorted(glob.glob(os.path.join(ROOT, ".claude", "workflows", "*.js")))
     return [
         ("py_compile", [PY, "-m", "py_compile", *python_scripts()], ""),
@@ -43,6 +54,7 @@ def checks() -> list[tuple[str, list[str] | None, str]]:
         ("roadmap check", [PY, ".claude/skills/potato-spec/scripts/spectool.py", "roadmap", "--check"], ""),
         *[(f"node --check {os.path.basename(w)}", [node, "--check", w] if node else None, "node not installed")
           for w in workflows],
+        ("shellcheck", [shellcheck, *shell_scripts()] if shellcheck else None, "shellcheck not installed"),
         ("plugin up to date", [PY, "scripts/build_plugin.py", "--check"], ""),
         ("plugin validate", [claude, "plugin", "validate", "plugin"] if claude else None, "claude not installed"),
     ]

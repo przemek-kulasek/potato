@@ -4,7 +4,8 @@
 Usage: run_evals.py [skills|build|all] [--runs N] [--max-cost-usd C] [--out DIR] [--case GLOB]
                     [--no-baseline] [--build-timeout-min M]
 
-  skills  run the eval cases in plugin/evals/ with `claude plugin eval` (with and without potato)
+  skills  run the eval cases in plugin/evals/ with `claude plugin eval` (with and without potato),
+          then the direct cases in plugin/evals/_direct/*.json (see run_direct)
   build   build the wordcount app from packaging/evals/_fixtures/build-wordcount at level 3 with
           `claude -p "/potato:flow --level 3"` in a scratch git repo, grade it and measure it
   all     skills, then build with what is left of the cost cap (default)
@@ -12,7 +13,7 @@ Usage: run_evals.py [skills|build|all] [--runs N] [--max-cost-usd C] [--out DIR]
   --runs N            runs per skill case (default 1); use 3 before keeping a change
   --max-cost-usd C    cost cap for the whole run; on reaching it the run stops and reports partial results
   --out DIR           results folder (default .eval-results/<timestamp>/)
-  --case GLOB         only the skill cases whose name matches GLOB
+  --case GLOB         only the skill and direct cases whose name matches GLOB
   --no-baseline       skip the run without potato (half the usage; baseline fields are empty)
   --build-timeout-min wall time limit for the build (default 45)
 
@@ -22,11 +23,18 @@ Writes <out>/report.json:
             tokens: {name: mean tokens per run with potato}, tokens_total, wall_seconds},
    build: {pass, finished, note, grade, spent_usd,
            metrics: {tokens, wall_seconds, agents, review_rounds, questions}}}
+Direct cases need what the eval sandbox blocks (git, scripts that write files). Each JSON file
+gives kind, fixture, scaffold mode, prompt, allowed_tools and timeout_min; the case is scaffolded in a
+scratch folder, run with `claude -p` (with --plugin-dir, and without it for the baseline) and graded
+with `evalgrade.py KIND` after the run. Score: half for the grade, half for the skill firing (the
+baseline is scored on the grade alone, as `claude plugin eval` does). Their results merge into skills.
 Transcripts: <out>/skills/traces/<case>-<arm>-<n>.jsonl, <out>/build/stream.jsonl, and the built
 project in <out>/build/project/. Run plugin/ is never changed; build_plugin.py first if packaging/ changed.
 """
 import argparse
 import datetime
+import fnmatch
+import glob
 import json
 import os
 import shutil
@@ -39,6 +47,8 @@ import time
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 PLUGIN = os.path.join(ROOT, "plugin")
 EVALS = os.path.join(PLUGIN, "evals")
+DIRECT = os.path.join(EVALS, "_direct")
+SCAFFOLD = os.path.join(EVALS, "_shared", "scaffold.sh")
 BUILD_FIXTURE = os.path.join(EVALS, "_fixtures", "build-wordcount")
 GRADER = os.path.join(EVALS, "_shared", "evalgrade.py")
 ALLOW_EVAL = "Bash,Write,Edit"
@@ -149,6 +159,94 @@ def run_skills(out: str, runs: int, cap: float | None, case: str | None, baselin
     summary["wall_seconds"] = result.get("durationSeconds") or 0
     summary["partial"] = summary["partial"] or code == PARTIAL_EXIT
     return summary
+
+
+def skill_fired(stream: str, skill: str) -> bool:
+    """True when the run called the Skill tool for this skill."""
+    with open(stream, encoding="utf-8") as f:
+        for line in f:
+            try:
+                event = json.loads(line)
+            except json.JSONDecodeError:
+                continue
+            for block in event.get("message", {}).get("content", []) if event.get("type") == "assistant" else []:
+                if block.get("type") == "tool_use" and block.get("name") == "Skill" \
+                        and skill in json.dumps(block.get("input", {})):
+                    return True
+    return False
+
+
+def direct_run(case: dict, stream: str, with_plugin: bool, cap: float | None) -> tuple[float, int, float]:
+    """(score, tokens, spent USD) of one run of a direct case in a scratch folder."""
+    work = tempfile.mkdtemp(prefix="potato-direct-eval-")
+    try:
+        subprocess.run(["bash", SCAFFOLD, case["fixture"], case["mode"]], cwd=work, check=True, capture_output=True)
+        cmd = ["claude", "-p", case["prompt"], "--output-format", "stream-json", "--verbose",
+               "--allowedTools", case["allowed_tools"]]
+        if with_plugin:
+            cmd += ["--plugin-dir", PLUGIN]
+        if cap is not None:
+            cmd += ["--max-budget-usd", str(cap)]
+        with open(stream, "w", encoding="utf-8") as so:
+            try:
+                subprocess.run(cmd, cwd=work, stdout=so, stderr=subprocess.DEVNULL, stdin=subprocess.DEVNULL,
+                               timeout=case.get("timeout_min", 15) * 60, check=False)
+            except subprocess.TimeoutExpired:
+                pass
+        res = subprocess.run([sys.executable, GRADER, case["kind"], work], capture_output=True, text=True, check=False)
+        with open(stream, "a", encoding="utf-8") as so:
+            so.write(json.dumps({"type": "grade", "grade": res.stdout.strip() or res.stderr.strip()}) + "\n")
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
+    m = stream_metrics(stream)
+    passed = res.returncode == 0
+    if not with_plugin:
+        return float(passed), m["tokens"], m["spent_usd"]
+    return (passed + skill_fired(stream, f"potato:{case['kind']}")) / 2, m["tokens"], m["spent_usd"]
+
+
+def run_direct(out: str, runs: int, cap: float | None, case_glob: str | None, baseline: bool) -> dict:
+    """Run the direct cases; same fields as skill_summary, plus tokens."""
+    traces = os.path.join(out, "skills", "traces")
+    os.makedirs(traces, exist_ok=True)
+    summary = {"cases": {}, "baseline": {}, "tokens": {}, "spent_usd": 0.0, "partial": False}
+    arms = [("with", True)] + ([("without", False)] if baseline else [])
+    for path in sorted(glob.glob(os.path.join(DIRECT, "*.json"))):
+        name = os.path.basename(path)[:-len(".json")]
+        if case_glob and not fnmatch.fnmatch(name, case_glob):
+            continue
+        with open(path, encoding="utf-8") as f:
+            case = json.load(f)
+        for arm, with_plugin in arms:
+            scores, tokens = [], []
+            for n in range(1, runs + 1):
+                left = None if cap is None else round(cap - summary["spent_usd"], 2)
+                if left is not None and left <= 0:
+                    summary["partial"] = True
+                    break
+                stream = os.path.join(traces, f"{name}-{arm}-{n}.jsonl")
+                score, used, spent = direct_run(case, stream, with_plugin, left)
+                scores.append(score)
+                tokens.append(used)
+                summary["spent_usd"] = round(summary["spent_usd"] + spent, 4)
+            if scores:
+                summary["cases" if with_plugin else "baseline"][name] = mean(scores)
+            if scores and with_plugin:
+                summary["tokens"][name] = round(sum(tokens) / len(tokens))
+    return summary
+
+
+def merge_direct(skills: dict, direct: dict) -> dict:
+    """Skills summary with the direct cases added and the means recomputed."""
+    skills["cases"].update(direct["cases"])
+    skills["baseline"].update(direct["baseline"])
+    skills["tokens"].update(direct["tokens"])
+    skills["tokens_total"] = sum(skills["tokens"].values())
+    skills["mean"] = mean(list(skills["cases"].values()))
+    skills["baseline_mean"] = mean(list(skills["baseline"].values())) if skills["baseline"] else None
+    skills["spent_usd"] = round(skills["spent_usd"] + direct["spent_usd"], 4)
+    skills["partial"] = skills["partial"] or direct["partial"]
+    return skills
 
 
 def stream_metrics(path: str) -> dict:
@@ -287,7 +385,10 @@ def main(argv: list) -> int:
     os.makedirs(out, exist_ok=True)
     report = {"runs": args.runs, "cap_usd": args.max_cost_usd, "spent_usd": 0.0, "skills": None, "build": None}
     if args.command in ("skills", "all"):
-        report["skills"] = run_skills(out, args.runs, args.max_cost_usd, args.case, not args.no_baseline)
+        skills = run_skills(out, args.runs, args.max_cost_usd, args.case, not args.no_baseline)
+        cap = None if args.max_cost_usd is None else round(args.max_cost_usd - skills["spent_usd"], 2)
+        direct = run_direct(out, args.runs, cap, args.case, not args.no_baseline)
+        report["skills"] = merge_direct(skills, direct)
         report["spent_usd"] += report["skills"]["spent_usd"]
     if args.command in ("build", "all"):
         cap = args.max_cost_usd

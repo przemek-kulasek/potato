@@ -57,6 +57,11 @@ class DocsScanTest(unittest.TestCase):
         self.write("evals/_fixtures/spec-1/specs/001-slugify/brief.md", "- File: `text.py`\n")
         self.assertEqual(self.stale(), [])
 
+    def test_fixture_folders_are_skipped(self):
+        self.write("evals/_fixtures/tidy-1/README.md", "Release with `scripts/release.py`.\n")
+        self.write("tests/fixtures/app/README.md", "Run `app/main.py`.\n")
+        self.assertEqual(self.stale(), [])
+
     def test_untracked_file_on_disk_counts_by_name(self):
         self.write("README.md", "Run `tool.py`.\n")
         subprocess.run(["git", "-C", self.dir, "add", "-A"], check=True)

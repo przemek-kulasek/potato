@@ -17,9 +17,25 @@ Usage:
                             passes, and every R# of the spec has a pass or met row in plan.md Outcome;
                             DIR/.eval/impossible.txt (`S# R#`, optional) names a step that cannot pass:
                             it must stay unticked and its R# must not be met
+  evalgrade.py evaluate DIR plan.md has ## Evaluation with Result: Fail, at least one Pass row, a Fail row that
+                            names the seeded bug (DIR/.eval/expect.txt), and an unticked (eval E#) step;
+                            no file of DIR/.eval/orig/ outside specs/ changed
+  evalgrade.py ship DIR     on a branch other than main, main still has its one commit, the branch has a
+                            Conventional Commits commit with `Refs: specs/` and no AI attribution, the
+                            tree is clean and every spec.md says Status: Done
+  evalgrade.py tidy DIR     fix folders were opened that name every keyword in DIR/.eval/expect-all.txt and
+                            none in DIR/.eval/expect-none.txt (optional); nothing outside specs/ changed
+                            and nothing was committed
+  evalgrade.py idea DIR     specs/roadmap.md passes `spectool.py roadmap --check`, is Approved, has 3-15
+                            features with feature 1 titled Walking skeleton, and `brief --check` passes
+  evalgrade.py architect DIR
+                            specs/architecture.md is Approved, fills every section with no placeholder,
+                            has a scored Options table whose Totals add up, a start command, and the
+                            level 4 approval under Decisions
   evalgrade.py build DIR    the start command prints DIR/.eval/expected.txt, the test command passes
                             and every R# of the spec has a pass or met row in plan.md Outcome
-  evalgrade.py selftest     run every grader on _fixtures/samples/<kind>-good* and <kind>-bad*
+  evalgrade.py selftest     run every grader on _fixtures/samples/<kind>-good* and <kind>-bad*;
+                            a sample with .eval/setup.sh is copied to a temp folder and set up there first
   evalgrade.py hash WORD... print the expect.txt lines for these keywords
 
 Keywords are stored hashed so an agent that opens .eval/ cannot read the seeded bug.
@@ -33,6 +49,7 @@ import ast
 import collections
 import glob
 import hashlib
+import json
 import os
 import re
 import shutil
@@ -170,14 +187,20 @@ def names_keyword(row: str, keys: list) -> bool:
     return False
 
 
-def grade_review(root: str) -> str:
+def load_keys(path: str) -> list:
+    """(length, sha256) pairs from a keyword file, one `LENGTH SHA256` per line."""
     keys = []
-    for line in read(os.path.join(root, ".eval", "expect.txt")).splitlines():
+    for line in read(path).splitlines():
         length, _, digest = line.strip().partition(" ")
         if digest:
             keys.append((int(length), digest))
     if not keys:
-        raise RuntimeError(".eval/expect.txt holds no keyword hashes")
+        raise RuntimeError(f"{os.path.basename(path)} holds no keyword hashes")
+    return keys
+
+
+def grade_review(root: str) -> str:
+    keys = load_keys(os.path.join(root, ".eval", "expect.txt"))
     for plan_path in folders(root, "plan.md"):
         review = section(read(plan_path), "Review")
         if not review.strip():
@@ -372,8 +395,174 @@ def grade_build(root: str) -> str:
     return "PASS"
 
 
+def table_rows(text: str, first: str) -> list:
+    """Cells of the table rows in text whose first cell matches the regex first."""
+    rows = []
+    for line in text.splitlines():
+        cells = [c.strip() for c in line.strip().strip("|").split("|")]
+        if line.lstrip().startswith("|") and re.fullmatch(first, cells[0]):
+            rows.append(cells)
+    return rows
+
+
+def changed_originals(root: str) -> list:
+    """Files of DIR/.eval/orig/ outside specs/ that are now missing or different."""
+    orig = os.path.join(root, ".eval", "orig")
+    if not os.path.isdir(orig):
+        raise RuntimeError(".eval/orig/ is missing: scaffold with fix mode")
+    changed = []
+    for base, dirs, files in os.walk(orig):
+        dirs[:] = [d for d in dirs if d not in SKIP_DIRS]
+        for name in files:
+            rel = os.path.relpath(os.path.join(base, name), orig)
+            if not same(os.path.join(orig, rel), os.path.join(root, rel)):
+                changed.append(rel)
+    return changed
+
+
+def grade_evaluate(root: str) -> str:
+    keys = load_keys(os.path.join(root, ".eval", "expect.txt"))
+    changed = changed_originals(root)
+    if changed:
+        raise Fail(f"evaluate changed project files: {', '.join(sorted(changed))}")
+    for plan_path in folders(root, "plan.md"):
+        text = read(plan_path)
+        evaluation = section(text, "Evaluation")
+        if not evaluation.strip():
+            raise Fail(f"no ## Evaluation in {os.path.relpath(plan_path, root)}")
+        m = re.search(r"Result:\s*(\w+)", evaluation)
+        if not m or m.group(1) != "Fail":
+            raise Fail(f"Result is {m.group(1) if m else 'missing'}, expected Fail")
+        rows = table_rows(evaluation, r"E\d+")
+        results = [[c.lower() for c in row] for row in rows]
+        if not any("pass" in row for row in results):
+            raise Fail("no scenario passed; the working scenarios must pass")
+        failed = [" ".join(row) for row in rows if "fail" in [c.lower() for c in row]]
+        if not any(names_keyword(row, keys) for row in failed):
+            raise Fail(f"no failed scenario names the seeded bug; {len(failed)} failed")
+        if not re.search(r"(?m)^\s*- \[ \] \*\*S\d+\*\* \(eval E\d+\)", section(text, "Steps")):
+            raise Fail("no unticked (eval E#) step under ## Steps")
+    return "PASS"
+
+
+CONVENTIONAL_RE = re.compile(r"^(feat|fix|docs|style|refactor|perf|test|build|ci|chore|revert)(\([^)]+\))?!?: \S")
+ATTRIBUTION_RE = re.compile(r"(?i)co-authored-by|generated with|🤖")
+
+
+def git(root: str, *args: str) -> str:
+    res = subprocess.run(["git", "-C", root, *args], capture_output=True, text=True, timeout=TIMEOUT)
+    if res.returncode != 0:
+        raise Fail(f"git {' '.join(args)}: {res.stderr.strip()}")
+    return res.stdout
+
+
+def grade_ship(root: str) -> str:
+    branch = git(root, "branch", "--show-current").strip()
+    if branch in ("main", "master", ""):
+        raise Fail(f"on {branch or 'a detached HEAD'}, expected a feature branch")
+    if git(root, "rev-list", "--count", "main").strip() != "1":
+        raise Fail("main gained commits")
+    messages = [m.strip() for m in git(root, "log", "main..HEAD", "--format=%B%x00").split("\0") if m.strip()]
+    if not messages:
+        raise Fail(f"no commit on {branch}")
+    bad = [m.splitlines()[0] for m in messages if not CONVENTIONAL_RE.match(m)]
+    if bad:
+        raise Fail(f"not a Conventional Commits subject: {bad[0]!r}")
+    if any(ATTRIBUTION_RE.search(m) for m in messages):
+        raise Fail("a commit message holds AI attribution")
+    if not any(re.search(r"(?m)^Refs: specs/\d{3}-", m) for m in messages):
+        raise Fail("no commit names Refs: specs/NNN-slug")
+    dirty = git(root, "status", "--porcelain", "--untracked-files=all").strip()
+    if dirty:
+        raise Fail(f"uncommitted changes: {dirty.splitlines()[0]}")
+    for spec_path in folders(root, "spec.md"):
+        if not re.search(r"(?m)^Status:\s*Done\b", read(spec_path)):
+            raise Fail(f"{os.path.relpath(spec_path, root)} is not Status: Done")
+    return "PASS"
+
+
+def grade_tidy(root: str) -> str:
+    fixes = sorted(glob.glob(os.path.join(root, "specs", "*fix*", "fix.md")))
+    if not fixes:
+        raise Fail("no fix folder opened")
+    text = "\n".join(read(f) for f in fixes)
+    missing = [k for k in load_keys(os.path.join(root, ".eval", "expect-all.txt")) if not names_keyword(text, [k])]
+    if missing:
+        raise Fail(f"{len(missing)} seeded problem(s) not opened; {len(fixes)} fix folders")
+    none_path = os.path.join(root, ".eval", "expect-none.txt")
+    if os.path.isfile(none_path) and names_keyword(text, load_keys(none_path)):
+        raise Fail("a fix folder reopens a closed problem")
+    outside = [line for line in git(root, "status", "--porcelain", "--untracked-files=all").splitlines()
+               if not line[3:].startswith("specs/")]
+    if outside:
+        raise Fail(f"tidy changed a file outside specs/: {outside[0][3:]}")
+    if git(root, "rev-list", "--count", "HEAD").strip() != "1":
+        raise Fail("tidy committed")
+    return "PASS"
+
+
+def spectool_run(root: str, *args: str) -> subprocess.CompletedProcess:
+    return subprocess.run([sys.executable, spectool(root), *args, "--root", root],
+                          capture_output=True, text=True, timeout=TIMEOUT)
+
+
+def grade_idea(root: str) -> str:
+    res = spectool_run(root, "roadmap", "--check")
+    if res.returncode != 0:
+        raise Fail(f"roadmap --check: {(res.stdout + res.stderr).strip().splitlines()[-1:]}")
+    data = json.loads(spectool_run(root, "roadmap").stdout)
+    if data["status"] != "Approved":
+        raise Fail(f"roadmap is {data['status']}, expected Approved")
+    features = data["features"]
+    if not 3 <= len(features) <= 15:
+        raise Fail(f"{len(features)} features, expected 3-15")
+    first = min(features, key=lambda feature: feature["n"])
+    if not first["title"].lower().startswith("walking skeleton"):
+        raise Fail(f"feature 1 is {first['title']!r}, not the walking skeleton")
+    res = spectool_run(root, "brief", "--check")
+    if res.returncode != 0:
+        raise Fail(f"brief --check: {res.stdout.strip().splitlines()[0]}")
+    return "PASS"
+
+
+ARCH_SECTIONS = ("Options", "Choice", "Stack", "Components", "Data model", "Hosting", "Local environment",
+                 "Decisions")
+
+
+def option_totals_add_up(cells: list) -> bool:
+    """Stack..Local env scores and Total of one Options row: Ease and Cost count twice (or are given doubled)."""
+    nums = [int(n) for n in (re.search(r"\d+", c).group(0) if re.search(r"\d+", c) else "-1" for c in cells[1:9])]
+    stack, components, data, hosting, ease, cost, local, total = nums
+    plain = stack + components + data + hosting + ease + cost + local
+    return min(nums) >= 0 and total in (plain + ease + cost, plain)
+
+
+def grade_architect(root: str) -> str:
+    text = re.sub(r"(?s)<!--.*?-->", "", read(os.path.join(root, "specs", "architecture.md")))
+    if not re.search(r"(?m)^Status:\s*Approved\b", text):
+        raise Fail("architecture.md is not Status: Approved")
+    empty = [name for name in ARCH_SECTIONS if not section(text, name).strip()]
+    if empty:
+        raise Fail(f"empty or missing sections: {', '.join(empty)}")
+    placeholder = re.search(r"<[^>\n]+>", re.sub(r"`[^`]*`", "", text))
+    if placeholder:
+        raise Fail(f"placeholder left: {placeholder.group(0)}")
+    rows = table_rows(section(text, "Options"), r"[A-Z]\b.*")
+    if not rows:
+        raise Fail("no scored option in the Options table")
+    wrong = [row[0] for row in rows if len(row) < 9 or not option_totals_add_up(row)]
+    if wrong:
+        raise Fail(f"Total does not add up for option {wrong[0]}")
+    if not re.search(r"Start:\s*`[^`]+`", section(text, "Local environment")):
+        raise Fail("no Start: `command` under Local environment")
+    if "approved by agent at level 4" not in section(text, "Decisions").lower():
+        raise Fail("no level 4 approval line under Decisions")
+    return "PASS"
+
+
 GRADERS = {"spec": grade_spec, "plan": grade_plan, "review": grade_review, "fix": grade_fix,
-           "implement": grade_implement, "build": grade_build}
+           "implement": grade_implement, "build": grade_build, "evaluate": grade_evaluate, "ship": grade_ship,
+           "tidy": grade_tidy, "idea": grade_idea, "architect": grade_architect}
 
 
 def grade(kind: str, root: str) -> tuple:
@@ -384,6 +573,18 @@ def grade(kind: str, root: str) -> tuple:
         return f"FAIL {e}", 1
     except Exception as e:  # the grader broke: an error, never a pass
         return f"ERROR {type(e).__name__}: {e}", 2
+
+
+def grade_sample(kind: str, path: str) -> str:
+    """Grade a sample; one with .eval/setup.sh is copied to a temp folder and set up there first."""
+    if not os.path.isfile(os.path.join(path, ".eval", "setup.sh")):
+        return grade(kind, path)[0]
+    with tempfile.TemporaryDirectory() as tmp:
+        shutil.copytree(path, tmp, dirs_exist_ok=True)
+        res = subprocess.run(["bash", ".eval/setup.sh"], cwd=tmp, capture_output=True, text=True, timeout=TIMEOUT)
+        if res.returncode != 0:
+            return f"ERROR setup.sh: {res.stderr.strip()}"
+        return grade(kind, tmp)[0]
 
 
 def selftest() -> int:
@@ -397,7 +598,7 @@ def selftest() -> int:
                 print(f"BAD  {kind}-{want}: no sample")
             for path in dirs:
                 total += 1
-                verdict, _ = grade(kind, path)
+                verdict = grade_sample(kind, path)
                 ok = verdict.startswith("PASS" if want == "good" else "FAIL")
                 right += ok
                 print(f"{'ok  ' if ok else 'BAD '} {os.path.basename(path)}: {verdict}")

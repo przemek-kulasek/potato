@@ -8,10 +8,11 @@ Usage:
                     'Verdict: Pass', not marked fixed, not accepted under Review and not named
                     as 'specs/NNN-slug F#' by any fix folder
                     [{kind: "finding", where: "specs/NNN-slug F#", file, detail}]
-        docs        tracked Markdown outside specs/ folders, .claude/ (but .claude/CLAUDE.md) and skill
-                    folders (any folder with SKILL.md) that names a missing file, folder, script or skill
-                    command; git refs and branch names (refs/heads/main, build/word-count) are not paths,
-                    and untracked files on disk count as existing [{kind: "doc", where: "README.md:12", detail}]
+        docs        tracked Markdown outside specs/ folders, .claude/ (but .claude/CLAUDE.md), skill
+                    folders (any folder with SKILL.md) and test fixture folders (fixtures, _fixtures,
+                    testdata) that names a missing file, folder, script or skill command; git refs and
+                    branch names (refs/heads/main, build/word-count) are not paths, and untracked files
+                    on disk count as existing [{kind: "doc", where: "README.md:12", detail}]
         rules       {".claude/rules/x.md": {"paths": [globs], "files": [tracked files that match]}}
                     without generated and vendored files (node_modules, bin, obj, dist, lock files)
         open_fixes  [{folder, status}] for every fix folder that is not Done
@@ -51,6 +52,8 @@ SLASH_CMD_RE = re.compile(r"(?<![\w/.~-])/([a-z][a-z0-9-]*[a-z0-9])(?![\w/.-])")
 RUNTIME_PREFIXES = ("specs/",)  # files the potato flow writes later, like specs/settings.md
 DOC_SKIP_PREFIXES = ("specs/", ".claude/")  # plans and skills name files of the project they will run in
 # git refs and branch names look like paths: refs/heads/main, origin/HEAD, build/word-count, feat/001-x
+# test fixtures are sample projects of their own, with their own (sometimes seeded) docs
+FIXTURE_DIRS = {"fixtures", "_fixtures", "__fixtures__", "testdata"}
 REF_PREFIXES = ("refs/", "origin/", "upstream/")
 BRANCH_PREFIXES = ("feat/", "fix/", "build/", "tidy/", "release/", "hotfix/", "chore/", "docs/")
 NOT_PATH_MARKS = ("<", "*", "NNN", "://", " ", "$", "~")
@@ -256,12 +259,13 @@ def git_ref(token: str) -> bool:
 
 
 def project_doc(doc: str, skill_dirs: set[str]) -> bool:
-    """True for a doc about this project; skill folders and specs/ folders name files of the project they run in."""
+    """True for a doc about this project; skill, specs/ and fixture folders name files of other projects."""
     if doc == ".claude/CLAUDE.md":
         return True
     parts = doc.split("/")
     in_skill = any(doc.startswith(d + "/") for d in skill_dirs)
-    return not (skipped(doc) or doc.startswith(DOC_SKIP_PREFIXES) or "specs" in parts[:-1] or in_skill)
+    in_fixture = bool(FIXTURE_DIRS.intersection(parts[:-1]))
+    return not (skipped(doc) or doc.startswith(DOC_SKIP_PREFIXES) or "specs" in parts[:-1] or in_skill or in_fixture)
 
 
 def stale_docs(root: str, files: list[str]) -> list[dict]:
