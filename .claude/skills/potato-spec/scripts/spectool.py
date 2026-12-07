@@ -51,6 +51,7 @@ check rules:
   - every user story (### USn ... (Pn)) has at least one Given/When/Then line
   - every requirement is "- **Rn**: <EARS>" with a unique id, EARS = THE/WHEN/WHILE/IF/WHERE ... SHALL ...
 """
+import collections.abc
 import hashlib
 import json
 import os
@@ -93,7 +94,7 @@ GATES = [  # gate, then its value at levels 1, 2, 3, 4
 ]
 
 
-def arg(flag, default):
+def arg(flag: str, default: str | None) -> str | None:
     if flag in sys.argv:
         i = sys.argv.index(flag)
         value = sys.argv[i + 1]
@@ -102,19 +103,19 @@ def arg(flag, default):
     return default
 
 
-def slugify(title):
+def slugify(title: str) -> str:
     slug = re.sub(r"[^a-z0-9]+", "-", title.lower()).strip("-")
     return slug[:40].rstrip("-") or "feature"
 
 
-def folders(root):
+def folders(root: str) -> list[str]:
     base = os.path.join(root, "specs")
     if not os.path.isdir(base):
         return []
     return sorted(d for d in os.listdir(base) if FOLDER_RE.match(d) and os.path.isdir(os.path.join(base, d)))
 
 
-def new(title, root, fix=False):
+def new(title: str, root: str, fix: bool = False) -> None:
     existing = folders(root)
     num = max((int(d[:3]) for d in existing), default=0) + 1
     path = os.path.normpath(os.path.join(root, "specs", f"{num:03d}-{'fix-' if fix else ''}{slugify(title)}"))
@@ -122,7 +123,7 @@ def new(title, root, fix=False):
     print(path)
 
 
-def status(path, regex=STATUS_RE):
+def status(path: str, regex: re.Pattern = STATUS_RE) -> str:
     if not os.path.isfile(path):
         return "-"
     with open(path, encoding="utf-8") as f:
@@ -130,13 +131,13 @@ def status(path, regex=STATUS_RE):
     return m.group(1) if m else "?"
 
 
-def section(text, name):
+def section(text: str, name: str) -> str:
     """Body of '## name' without HTML comments, stripped; "" when missing."""
     m = re.search(rf"^##\s+{re.escape(name)}\s*$(.*?)(?=^##\s|\Z)", text, re.M | re.S)
     return re.sub(r"<!--.*?-->", "", m.group(1), flags=re.S).strip() if m else ""
 
 
-def verdict(path):
+def verdict(path: str) -> str:
     """Review verdict from the '## Review' section: Pass, Changes, '?' (no verdict) or '-' (no file)."""
     if not os.path.isfile(path):
         return "-"
@@ -168,7 +169,7 @@ def evaluation(path: str) -> str:
     return m.group(1) if m else "?"
 
 
-def state(folder, reviews=0, rounds=2):
+def state(folder: str, reviews: int = 0, rounds: int = 2) -> dict:
     """Status of a feature or fix folder plus the next potato-flow step."""
     fix_path = os.path.join(folder, "fix.md")
     kind = "fix" if os.path.isfile(fix_path) else "feature"
@@ -228,11 +229,11 @@ def state(folder, reviews=0, rounds=2):
     return run("review")
 
 
-def settings_path(root):
+def settings_path(root: str) -> str:
     return os.path.join(root, "specs", "settings.md")
 
 
-def read_level(root):
+def read_level(root: str) -> int:
     """Project level from specs/settings.md; 2 when missing, 2 plus a warning when bad."""
     path = settings_path(root)
     try:
@@ -250,7 +251,7 @@ def read_level(root):
     return DEFAULT_LEVEL
 
 
-def write_level(root, n):
+def write_level(root: str, n: int) -> None:
     path = settings_path(root)
     text = ""
     if os.path.isfile(path):
@@ -265,13 +266,13 @@ def write_level(root, n):
         f.write(text)
 
 
-def show_level(n):
+def show_level(n: int) -> None:
     print(f"Level: {n} ({LEVELS[n]})")
     for gate, *values in GATES:
         print(f"- {gate}: {values[n - 1]}")
 
 
-def next_step(folder, level):
+def next_step(folder: str, level: int) -> str:
     """Command for the folder's next step, or 'done'."""
     st = state(folder)
     flow = level >= 2
@@ -293,14 +294,14 @@ def next_step(folder, level):
     return f"/potato-flow {folder}" if flow else f"/potato-{step} {folder}"
 
 
-def folder_status(p):
+def folder_status(p: str) -> str:
     if os.path.isfile(os.path.join(p, "fix.md")):
         return f"fix:{status(os.path.join(p, 'fix.md'))}"
     plan = os.path.join(p, "plan.md")
     return f"spec:{status(os.path.join(p, 'spec.md'))}  plan:{status(plan)}  review:{verdict(plan)}"
 
 
-def resolve(target, root):
+def resolve(target: str, root: str) -> str | None:
     """Folder path for a path or a number (4, 004); None when it does not exist."""
     if re.fullmatch(r"\d{1,3}", target):
         hits = [d for d in folders(root) if d[:3] == f"{int(target):03d}"]
@@ -309,7 +310,7 @@ def resolve(target, root):
     return path if os.path.isdir(path) else None
 
 
-def next_cmd(target, root, level):
+def next_cmd(target: str, root: str, level: int) -> int:
     if target:
         folder = resolve(target, root)
         if not folder:
@@ -477,8 +478,8 @@ def git_dirty(root: str) -> list[str]:
 def count_agent_decisions(root: str, features: list[dict]) -> int:
     """Lines that log a decision made by the agent in the roadmap and the features' spec and plan files."""
     paths = [os.path.join(root, "specs", "roadmap.md")]
-    for r in features:
-        paths += [os.path.join(root, r["folder"], name) for name in ("spec.md", "plan.md")]
+    for feature in features:
+        paths += [os.path.join(root, feature["folder"], name) for name in ("spec.md", "plan.md")]
     n = 0
     for path in paths:
         if os.path.isfile(path):
@@ -516,24 +517,38 @@ def brief_problems(path: str) -> list[str]:
 def briefs(root: str, features: list[dict]) -> list[str]:
     """'<folder>/brief.md: <problem>' for every feature without an approved or done spec."""
     out = []
-    for r in features:
-        folder = os.path.normpath(os.path.join(root, r["folder"]))
+    for feature in features:
+        folder = os.path.normpath(os.path.join(root, feature["folder"]))
         if status(os.path.join(folder, "spec.md")) in ("Approved", "Done"):
             continue
-        out += [f"{os.path.normpath(r['folder'])}/brief.md: {p}" for p in brief_problems(os.path.join(folder, "brief.md"))]
+        name = os.path.normpath(feature["folder"])
+        out += [f"{name}/brief.md: {problem}" for problem in brief_problems(os.path.join(folder, "brief.md"))]
     return out
 
 
-def brief_cmd(root: str, check_only: bool) -> int:
-    """Print the brief problems (JSON, or lines with --check); exit 1 with --check when there are some."""
+def roadmap_briefs(root: str) -> list[str] | None:
+    """Brief problems of the roadmap's open features; None (after printing why) when there is no roadmap."""
     data, problems = parse_roadmap(root)
     if data is None:
         print(problems[0])
+        return None
+    return briefs(root, data["features"])
+
+
+def brief_json(root: str) -> int:
+    """Print the brief problems as JSON; exit code 2 when there is no roadmap."""
+    found = roadmap_briefs(root)
+    if found is None:
         return 2
-    found = briefs(root, data["features"])
-    if not check_only:
-        print(json.dumps({"problems": found}))
-        return 0
+    print(json.dumps({"problems": found}))
+    return 0
+
+
+def brief_check(root: str) -> int:
+    """Print the brief problems and OK or NOT OK; exit code 1 when there are some, 2 without a roadmap."""
+    found = roadmap_briefs(root)
+    if found is None:
+        return 2
     for line in found:
         print(line)
     print(f"NOT OK: {len(found)} problem(s)" if found else "OK: every open feature has a complete brief")
@@ -604,32 +619,33 @@ def build(root: str, runs_json: str, rounds: int, level: int | None) -> dict:
         return stop(f"Invalid --reviews-json: {err}.", "Next: rerun /potato-flow")
     if not isinstance(runs_all, dict):
         return stop("Invalid --reviews-json: expected an object {folder: runs}.", "Next: rerun /potato-flow")
-    features = sorted(data["features"], key=lambda r: r["n"])
-    done = {r["n"] for r in features if r["state"] == "done"}
+    features = sorted(data["features"], key=lambda feature: feature["n"])
+    done = {feature["n"] for feature in features if feature["state"] == "done"}
     out.update(done=len(done), left=len(features) - len(done),
                agent_decisions=count_agent_decisions(root, features),
-               evaluated=[os.path.normpath(r["folder"]) for r in features
-                          if evaluation(os.path.join(root, r["folder"], "plan.md")) == "Pass"])
-    left = [r for r in features if r["n"] not in done]
+               evaluated=[os.path.normpath(feature["folder"]) for feature in features
+                          if evaluation(os.path.join(root, feature["folder"], "plan.md")) == "Pass"])
+    left = [feature for feature in features if feature["n"] not in done]
     if not left:
         return stop(f"Build finished: {len(done)} of {len(features)} features done.",
                     "Next: review the commits on this branch, then push when ready")
-    ready = [r for r in left if all(n in done for n in r["needs"])]
+    ready = [feature for feature in left if all(n in done for n in feature["needs"])]
     if not ready:
-        blocked = [f"feature {r['n']} needs {', '.join(str(n) for n in r['needs'] if n not in done)}" for r in left]
+        blocked = [f"feature {feature['n']} needs {', '.join(str(n) for n in feature['needs'] if n not in done)}"
+                   for feature in left]
         return stop("Every feature left waits for one that is not Done.",
                     "Next: fix the Needs column in specs/roadmap.md, then /potato-flow", blocked)
-    r = ready[0]
-    folder = os.path.normpath(os.path.join(root, r["folder"]))
-    key = os.path.normpath(r["folder"])
-    raw = runs_all.get(key, runs_all.get(r["folder"], 0))
+    feature = ready[0]
+    folder = os.path.normpath(os.path.join(root, feature["folder"]))
+    key = os.path.normpath(feature["folder"])
+    raw = runs_all.get(key, runs_all.get(feature["folder"], 0))
     try:
         runs = {"review": int(raw), "evaluate": 0} if not isinstance(raw, dict) else \
             {"review": int(raw.get("review", 0)), "evaluate": int(raw.get("evaluate", 0))}
     except (TypeError, ValueError):
         return stop(f"Bad --reviews-json value for {key}: {raw!r}.",
                     "Next: pass a number or {\"review\": N, \"evaluate\": N} per folder, then run again")
-    skeleton = r["n"] == 1 and bool(SKELETON_RE.match(r["title"]))
+    skeleton = feature["n"] == 1 and bool(SKELETON_RE.match(feature["title"]))
     step, message, findings = build_step(folder, runs, rounds, skeleton) if os.path.isdir(folder) else ("spec", "", [])
     digest = hashlib.sha256(key.encode())
     for name in ("spec.md", "plan.md"):
@@ -652,7 +668,7 @@ def build(root: str, runs_json: str, rounds: int, level: int | None) -> dict:
     return out
 
 
-def find(query, root):
+def find(query: str, root: str) -> None:
     words = slugify(query).split("-") if query else []
     for d in folders(root):
         if all(w in d for w in words):
@@ -660,7 +676,7 @@ def find(query, root):
             print(f"{p}  {folder_status(p)}")
 
 
-def content_lines(text):
+def content_lines(text: str) -> collections.abc.Iterator[tuple[int, str]]:
     """Yield (line_no, line) with code fences, inline code and HTML comments removed."""
     text = re.sub(r"<!--.*?-->", lambda m: "\n" * m.group(0).count("\n"), text, flags=re.S)
     in_fence = False
@@ -672,7 +688,7 @@ def content_lines(text):
             yield i, re.sub(r"`[^`]*`", "", line)
 
 
-def check(path):
+def check(path: str) -> int:
     with open(path, encoding="utf-8") as f:
         lines = list(content_lines(f.read()))
     problems, body, current = [], {}, None
@@ -739,7 +755,7 @@ def check(path):
     return 0
 
 
-def main():
+def main() -> int:
     root = arg("--root", ".")
     fix = "--fix" in sys.argv
     if fix:
@@ -760,7 +776,7 @@ def main():
     elif cmd == "roadmap":
         return roadmap_check(root) if check_only else roadmap_json(root)
     elif cmd == "brief":
-        return brief_cmd(root, check_only)
+        return brief_check(root) if check_only else brief_json(root)
     elif cmd == "build":
         if level_arg is not None and not (level_arg.isdigit() and int(level_arg) in LEVELS):
             print(f"Level must be 1, 2, 3 or 4, not {level_arg}.")

@@ -31,6 +31,7 @@ there. Only `apply` maps the kept plugin edits back to the .claude/ source of th
                      build_plugin.py and check its plugin/ matches the scratch. Prints the files written.
   selftest           check the keep rule, guard, pick and apply on sample data
 """
+import collections.abc
 import difflib
 import glob
 import importlib.util
@@ -41,6 +42,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import types
 
 ALLOWED_DIRS = ("plugin/skills/", "plugin/rules/", "plugin/workflows/")
 ALLOWED_EXT = (".md", ".js")
@@ -218,7 +220,7 @@ def kept_files(repo: str) -> list:
     return [tuple(line.split("\t", 1)) for line in out.splitlines() if line]
 
 
-def load_builder(repo: str):
+def load_builder(repo: str) -> types.ModuleType:
     """The build_plugin.py module of a repo, to reuse its names and rewrites."""
     spec = importlib.util.spec_from_file_location("build_plugin", os.path.join(repo, "scripts", "build_plugin.py"))
     mod = importlib.util.module_from_spec(spec)
@@ -239,7 +241,7 @@ class Mapper:
         self.back_path = re.compile(r'(\.\./|"\.\.",\s*")(' + skills + r')(?![\w-])')
         self.back_name = re.compile(r"(?<![\w-])potato:(?=(?:" + alt + r")(?![\w-])|\$?\{|<)")
 
-    def source(self, path: str):
+    def source(self, path: str) -> tuple[str, str, str] | None:
         """(kind, source path, short name) of a plugin path, or None when it has no source."""
         parts = path.split("/")
         if parts[1] == "skills" and len(parts) > 3:
@@ -353,7 +355,7 @@ def write(path: str, text: str) -> None:
         f.write(text)
 
 
-def quiet(fn, *args):
+def quiet(fn: collections.abc.Callable[..., object], *args: object) -> object:
     devnull = open(os.devnull, "w")
     stdout, sys.stdout = sys.stdout, devnull
     try:

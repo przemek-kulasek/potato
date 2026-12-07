@@ -8,8 +8,10 @@ Usage:
                     'Verdict: Pass', not marked fixed, not accepted under Review and not named
                     as 'specs/NNN-slug F#' by any fix folder
                     [{kind: "finding", where: "specs/NNN-slug F#", file, detail}]
-        docs        tracked Markdown outside specs/ and .claude/ (but .claude/CLAUDE.md) that names a
-                    missing file, folder, script or skill command [{kind: "doc", where: "README.md:12", detail}]
+        docs        tracked Markdown outside specs/ folders, .claude/ (but .claude/CLAUDE.md) and skill
+                    folders (any folder with SKILL.md) that names a missing file, folder, script or skill
+                    command; git refs and branch names (refs/heads/main, build/word-count) are not paths,
+                    and untracked files on disk count as existing [{kind: "doc", where: "README.md:12", detail}]
         rules       {".claude/rules/x.md": {"paths": [globs], "files": [tracked files that match]}}
                     without generated and vendored files (node_modules, bin, obj, dist, lock files)
         open_fixes  [{folder, status}] for every fix folder that is not Done
@@ -48,6 +50,9 @@ LINE_SUFFIX_RE = re.compile(r":\d+(-\d+)?$")
 SLASH_CMD_RE = re.compile(r"(?<![\w/.~-])/([a-z][a-z0-9-]*[a-z0-9])(?![\w/.-])")
 RUNTIME_PREFIXES = ("specs/",)  # files the potato flow writes later, like specs/settings.md
 DOC_SKIP_PREFIXES = ("specs/", ".claude/")  # plans and skills name files of the project they will run in
+# git refs and branch names look like paths: refs/heads/main, origin/HEAD, build/word-count, feat/001-x
+REF_PREFIXES = ("refs/", "origin/", "upstream/")
+BRANCH_PREFIXES = ("feat/", "fix/", "build/", "tidy/", "release/", "hotfix/", "chore/", "docs/")
 NOT_PATH_MARKS = ("<", "*", "NNN", "://", " ", "$", "~")
 FRONT_PATH_RE = re.compile(r"^\s*-\s*[\"']?([^\"'\n]+?)[\"']?\s*$")
 TEMPLATE = """# Fix: {title}
@@ -164,18 +169,27 @@ def open_findings(root: str, fixes: list[tuple[str, str, str]]) -> list[dict]:
     return found
 
 
-def path_candidates(line: str, in_fence: bool) -> list[str]:
-    """Tokens in a Markdown line that should name a project file or folder."""
-    spans = [line] if in_fence else CODE_SPAN_RE.findall(line)
-    tokens = []
-    for span in spans:
-        words = span.split()
-        for i, word in enumerate(words[:-1]):
-            if word in RUNNERS and not words[i + 1].startswith("-"):
-                tokens.append(words[i + 1])
-        if not in_fence and looks_like_path(span):
-            tokens.append(span)
+def run_targets(span: str) -> list[str]:
+    """The file after a runner word (`python3 x.py`, `bash x.sh`), unless it is an option."""
+    words = span.split()
+    return [words[i + 1] for i, word in enumerate(words[:-1]) if word in RUNNERS and not words[i + 1].startswith("-")]
+
+
+def path_tokens(tokens: list[str]) -> list[str]:
     return [t for t in tokens if PATH_CHARS_RE.match(LINE_SUFFIX_RE.sub("", t)) and not t.startswith("/")]
+
+
+def fence_candidates(line: str) -> list[str]:
+    """Paths a line inside a code fence names: only the files given to a runner."""
+    return path_tokens(run_targets(line))
+
+
+def prose_candidates(line: str) -> list[str]:
+    """Paths a Markdown line names in its code spans: runner targets and path-like spans."""
+    tokens = []
+    for span in CODE_SPAN_RE.findall(line):
+        tokens += run_targets(span) + ([span] if looks_like_path(span) else [])
+    return path_tokens(tokens)
 
 
 def looks_like_path(span: str) -> bool:
@@ -223,11 +237,38 @@ def skill_names(root: str) -> tuple[set[str], set[str]]:
     return names, prefixes
 
 
+def untracked_files(root: str) -> list[str]:
+    """Files on disk that git does not track yet (and does not ignore); [] without git."""
+    try:
+        out = subprocess.run(["git", "-C", root, "ls-files", "--others", "--exclude-standard"],
+                             capture_output=True, text=True, timeout=30)
+    except (OSError, subprocess.SubprocessError):
+        return []
+    return out.stdout.splitlines() if out.returncode == 0 else []
+
+
+def git_ref(token: str) -> bool:
+    """True for a git ref or a branch name such as refs/heads/main or build/word-count, not a file path."""
+    bare = LINE_SUFFIX_RE.sub("", token)
+    if bare.startswith(REF_PREFIXES):
+        return True
+    return bare.startswith(BRANCH_PREFIXES) and "." not in os.path.basename(bare)
+
+
+def project_doc(doc: str, skill_dirs: set[str]) -> bool:
+    """True for a doc about this project; skill folders and specs/ folders name files of the project they run in."""
+    if doc == ".claude/CLAUDE.md":
+        return True
+    parts = doc.split("/")
+    in_skill = any(doc.startswith(d + "/") for d in skill_dirs)
+    return not (skipped(doc) or doc.startswith(DOC_SKIP_PREFIXES) or "specs" in parts[:-1] or in_skill)
+
+
 def stale_docs(root: str, files: list[str]) -> list[dict]:
-    suffixes = path_suffixes(files)
+    suffixes = path_suffixes(files + untracked_files(root))
     commands, prefixes = skill_names(root)
-    docs = [f for f in files if f.endswith(".md") and not skipped(f)
-            and not f.startswith(DOC_SKIP_PREFIXES) or f == ".claude/CLAUDE.md"]
+    skill_dirs = {os.path.dirname(f) for f in files if os.path.basename(f) == "SKILL.md"}
+    docs = [f for f in files if f.endswith(".md") and project_doc(f, skill_dirs)]
     found = []
     for doc in docs:
         path = os.path.join(root, doc)
@@ -238,8 +279,9 @@ def stale_docs(root: str, files: list[str]) -> list[dict]:
             if line.lstrip().startswith("```"):
                 in_fence = not in_fence
                 continue
-            missing = [t for t in path_candidates(line, in_fence)
-                       if not path_exists(t, root, os.path.dirname(doc), suffixes)]
+            candidates = fence_candidates(line) if in_fence else prose_candidates(line)
+            missing = [t for t in candidates
+                       if not git_ref(t) and not path_exists(t, root, os.path.dirname(doc), suffixes)]
             missing += [f"/{c}" for c in SLASH_CMD_RE.findall(line)
                         if c.split("-")[0] in prefixes and c not in commands]
             for token in dict.fromkeys(missing):
@@ -252,7 +294,10 @@ def brace_expand(pattern: str) -> list[str]:
     if not m:
         return [pattern]
     head, tail = pattern[:m.start()], pattern[m.end():]
-    return [p for alt in m.group(1).split(",") for p in brace_expand(head + alt + tail)]
+    expanded = []
+    for alt in m.group(1).split(","):
+        expanded += brace_expand(head + alt + tail)
+    return expanded
 
 
 def match_parts(parts: list[str], pats: list[str]) -> bool:
@@ -357,14 +402,17 @@ def validate(problems: object) -> list[dict]:
     return problems
 
 
-def open_problems(problems_path: str, root: str, level: int, dry_run: bool) -> dict:
+def plan_open(problems_path: str, root: str) -> dict:
+    """What `open` would do: the problems to open now, the rest over the limit, and those skipped."""
     problems = validate(json.loads(read(problems_path)))
     keep, skip = select(problems, fix_folders(root))
-    chosen, rest = keep[:MAX_OPEN], keep[MAX_OPEN:]
-    if dry_run:
-        return {"opened": [], "would_open": chosen, "rest": rest, "skipped": skip}
-    opened = [write_fix(p, root, level) for p in chosen]
-    return {"opened": opened, "would_open": [], "rest": rest, "skipped": skip}
+    return {"opened": [], "would_open": keep[:MAX_OPEN], "rest": keep[MAX_OPEN:], "skipped": skip}
+
+
+def open_problems(problems_path: str, root: str, level: int) -> dict:
+    plan = plan_open(problems_path, root)
+    opened = [write_fix(p, root, level) for p in plan["would_open"]]
+    return {**plan, "opened": opened, "would_open": []}
 
 
 def main() -> int:
@@ -379,7 +427,8 @@ def main() -> int:
         return 0
     if len(args) == 2 and args[0] == "open" and level in ("1", "2", "3", "4"):
         try:
-            print(json.dumps(open_problems(args[1], root, int(level), dry_run), indent=1))
+            result = plan_open(args[1], root) if dry_run else open_problems(args[1], root, int(level))
+            print(json.dumps(result, indent=1))
         except (OSError, ValueError) as err:
             print(f"tidytool open: {err}")
             return 2

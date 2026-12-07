@@ -74,10 +74,15 @@ def keep_traces(result: dict, dest: str) -> None:
                     remove_tree(temp)
 
 
+USAGE_KEYS = ("inputTokens", "outputTokens", "cacheReadInputTokens", "cacheCreationInputTokens")
+
+
 def usage_tokens(usage: dict) -> int:
     """Input, output and cache tokens of a result event's modelUsage."""
-    return sum(u.get(k, 0) for u in usage.values() for k in
-               ("inputTokens", "outputTokens", "cacheReadInputTokens", "cacheCreationInputTokens"))
+    total = 0
+    for model in usage.values():
+        total += sum(model.get(key, 0) for key in USAGE_KEYS)
+    return total
 
 
 def trace_tokens(path: str) -> int:
@@ -119,7 +124,7 @@ def skill_summary(result: dict) -> dict:
             "partial": bool(result.get("partial")), "spent_usd": round(result.get("costUsd") or 0, 4)}
 
 
-def run_skills(out: str, runs: int, cap, case, baseline: bool = True) -> dict:
+def run_skills(out: str, runs: int, cap: float | None, case: str | None, baseline: bool = True) -> dict:
     dest = os.path.join(out, "skills")
     os.makedirs(dest, exist_ok=True)
     result_path = os.path.join(dest, "result.json")
@@ -185,7 +190,7 @@ def empty_build(note: str) -> dict:
             "metrics": {k: 0 for k in METRICS}}
 
 
-def run_build(out: str, cap, timeout_min: float) -> dict:
+def run_build(out: str, cap: float | None, timeout_min: float) -> dict:
     if cap is not None and cap <= 0:
         return empty_build("not run, cap reached")
     dest = os.path.join(out, "build")

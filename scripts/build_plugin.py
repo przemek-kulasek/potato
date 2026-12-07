@@ -18,6 +18,7 @@ line of each SKILL.md becomes the short name.
 --check builds into a temp folder and compares names, bytes and the executable bit with plugin/.
 It prints each difference and exits 1, else prints `plugin/ is up to date` and exits 0.
 """
+import collections.abc
 import filecmp
 import os
 import re
@@ -48,7 +49,7 @@ def short(folder: str) -> str:
     return "potato" if folder == "potato" else folder[len("potato-"):]
 
 
-def make_rewriter(names: list):
+def make_rewriter(names: list) -> collections.abc.Callable[[str], str]:
     # Longest first, so potato-format-md wins over potato-fix.
     alt = "|".join(re.escape(n) for n in sorted(names, key=len, reverse=True))
     path = re.compile(r'(\.\./|"\.\.",\s*")potato-(' + alt + r')(?![\w-])')
@@ -62,7 +63,7 @@ def make_rewriter(names: list):
     return rewrite
 
 
-def copy_file(src: str, dst: str, transform=None) -> None:
+def copy_file(src: str, dst: str, transform: collections.abc.Callable[[str], str] | None = None) -> None:
     os.makedirs(os.path.dirname(dst), exist_ok=True)
     if transform and src.endswith(TEXT):
         with open(src, encoding="utf-8") as f:
@@ -74,7 +75,8 @@ def copy_file(src: str, dst: str, transform=None) -> None:
     shutil.copymode(src, dst)
 
 
-def copy_tree(src: str, dst: str, transform=None, only: str = "") -> None:
+def copy_tree(src: str, dst: str, transform: collections.abc.Callable[[str], str] | None = None,
+              only: str = "") -> None:
     for base, dirs, files in os.walk(src):
         dirs[:] = sorted(d for d in dirs if d not in SKIP)
         for name in sorted(files):

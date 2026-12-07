@@ -216,7 +216,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
     root = "."
     server_version = "potato-board"
 
-    def log_message(self, format, *args):  # noqa: A002  (quiet server)
+    def log_message(self, format: str, *args: object) -> None:  # noqa: A002  (quiet server)
         pass
 
     def allowed_hosts(self) -> set[str]:

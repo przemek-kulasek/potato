@@ -14,6 +14,7 @@ CHANGES.json:
   "line" may be a list for the same fix on several lines. "old" is the shortest fragment that is
   unique on its line. "pick" (default 0) selects the option applied for unsure items.
 """
+import collections.abc
 import json
 import re
 import sys
@@ -36,12 +37,12 @@ BUZZWORDS = [
 BUZZ_RE = re.compile(r"(?<![\w-])(" + "|".join(re.escape(b) for b in BUZZWORDS) + r")(?![\w-])", re.I)
 
 
-def read_lines(path):
+def read_lines(path: str) -> list[str]:
     with open(path, encoding="utf-8") as f:
         return f.read().split("\n")
 
 
-def prose_lines(lines):
+def prose_lines(lines: list[str]) -> collections.abc.Iterator[tuple[int, str]]:
     in_fence, fence = False, ""
     in_front = bool(lines) and lines[0].strip() == "---"
     for i, line in enumerate(lines, 1):
@@ -61,7 +62,7 @@ def prose_lines(lines):
         yield i, line
 
 
-def flags(line):
+def flags(line: str) -> list[str]:
     text = re.sub(r"`[^`]*`|https?://\S+", "", line)
     out = []
     if "—" in text:
@@ -71,7 +72,7 @@ def flags(line):
     return out
 
 
-def scan(paths):
+def scan(paths: list[str]) -> None:
     for path in paths:
         if len(paths) > 1:
             print(f"== {path}")
@@ -80,11 +81,11 @@ def scan(paths):
             print(f"{i}: {line}" + (f"  <<{', '.join(f)}>>" if f else ""))
 
 
-def as_list(x):
+def as_list(x: object) -> list:
     return x if isinstance(x, list) else [x]
 
 
-def sentence(line, start, end):
+def sentence(line: str, start: int, end: int) -> tuple[str, int, int]:
     """Expand [start, end) to the surrounding sentence."""
     s = 0
     for m in SENT_END_RE.finditer(line, 0, start):
@@ -94,7 +95,7 @@ def sentence(line, start, end):
     return line[s:e].strip(), s, e
 
 
-def show(lines, item, new):
+def show(lines: list[str], item: dict, new: str) -> tuple[str | None, str | None]:
     line_no = as_list(item["line"])[0]
     line = lines[line_no - 1]
     pos = line.find(item["old"])
@@ -104,7 +105,7 @@ def show(lines, item, new):
     return sent, (line[s:pos] + new + line[pos + len(item["old"]):e]).strip()
 
 
-def load(path):
+def load(path: str) -> tuple[dict, dict[str, list[str]]]:
     with open(path, encoding="utf-8") as f:
         data = json.load(f)
     files = {}
@@ -114,19 +115,21 @@ def load(path):
     return data, files
 
 
-def where(item):
+def where(item: dict) -> str:
     lines = as_list(item["line"])
     extra = f" (also {', '.join(map(str, lines[1:]))})" if len(lines) > 1 else ""
     return f"{item['file']}:{lines[0]}{extra}"
 
 
-def report(path):
+def report(path: str) -> None:
     data, files = load(path)
     if data.get("type"):
         print(f"Text type: {data['type']}\n")
-    bad = [f"{i['file']}:{ln} '{i['old']}'"
-           for i in data.get("changes", []) + data.get("unsure", [])
-           for ln in as_list(i["line"]) if files[i["file"]][ln - 1].count(i["old"]) != 1]
+    bad = []
+    for item in data.get("changes", []) + data.get("unsure", []):
+        lines = files[item["file"]]
+        bad += [f"{item['file']}:{ln} '{item['old']}'" for ln in as_list(item["line"])
+                if lines[ln - 1].count(item["old"]) != 1]
     for b in bad:
         print(f"ERROR (missing or not unique, fix the JSON): {b}")
     errors = len(bad)
@@ -157,7 +160,7 @@ def report(path):
         sys.exit(1)
 
 
-def apply(path):
+def apply(path: str) -> None:
     data, files = load(path)
     items = [(c, c["new"]) for c in data.get("changes", [])]
     items += [(u, u["options"][u.get("pick", 0)]) for u in data.get("unsure", [])]

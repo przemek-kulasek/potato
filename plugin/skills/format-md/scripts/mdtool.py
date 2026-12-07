@@ -3,6 +3,7 @@
 
 Usage: mdtool.py FILE [FILE...]   (stdlib only)
 """
+import collections.abc
 import os
 import re
 import sys
@@ -34,12 +35,12 @@ ARROW_RE = re.compile(r"\s(->|=>|→)\s")
 SEP_CANDIDATES = [" | ", " - ", " – ", " — ", ", ", " / ", "; "]
 
 
-def strip_inline_code(s):
+def strip_inline_code(s: str) -> str:
     return re.sub(r"`[^`]*`", "", s)
 
 
 # ---------------------------------------------------------------- normalize
-def normalize(lines):
+def normalize(lines: list[str]) -> tuple[list[str], Counter]:
     """Safe, content-preserving mechanical fixes. Returns (new_lines, changes)."""
     out, changes = [], Counter()
     in_fence, fence_tok = False, None
@@ -144,7 +145,7 @@ def normalize(lines):
 
 
 # ---------------------------------------------------------------- analyze
-def blocks_of(lines):
+def blocks_of(lines: list[str]) -> collections.abc.Iterator[tuple[int, list[str]]]:
     """Yield (kind, start_lineno, [lines]) for list runs outside fences."""
     in_fence = False
     run, start = [], None
@@ -168,7 +169,7 @@ def blocks_of(lines):
         yield start, run
 
 
-def top_items(run):
+def top_items(run: list[str]) -> list[str]:
     base = min(len(re.match(r"^\s*", l).group(0)) for l in run if BULLET_RE.match(l) or ORDERED_RE.match(l))
     items = []
     for l in run:
@@ -178,7 +179,7 @@ def top_items(run):
     return items
 
 
-def analyze(lines):
+def analyze(lines: list[str]) -> list[tuple[int, str]]:
     rep = []
     add = lambda ln, msg: rep.append((ln, msg))
 
@@ -236,7 +237,9 @@ def analyze(lines):
             continue
         if tbl:
             rows = [r for r in tbl if not re.fullmatch(r"[|:\-\s]+", r[1])]
-            cells = [c.strip() for _, r in rows for c in r.strip("|").split("|")]
+            cells = []
+            for _, row in rows:
+                cells += [c.strip() for c in row.strip("|").split("|")]
             ncols = len(rows[0][1].strip("|").split("|")) if rows else 0
             if len(rows) <= 2:
                 add(tbl[0][0], "table with a single data row -> bold-label list or plain sentence?")
@@ -331,7 +334,7 @@ def analyze(lines):
 
 
 # ---------------------------------------------------------------- main
-def run(path):
+def run(path: str) -> None:
     with open(path, encoding="utf-8") as f:
         lines = f.read().splitlines()
     new, changes = normalize(lines)

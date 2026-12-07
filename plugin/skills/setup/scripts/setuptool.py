@@ -10,6 +10,7 @@ Prints one `copied: <path>` or `skipped: <path> (exists)` line per file, then `N
 With --dry-run it prints the same lines and writes nothing.
 Exit 0 on success, 2 when the rules folder is missing or the arguments are wrong.
 """
+import collections.abc
 import os
 import shutil
 import sys
@@ -19,7 +20,7 @@ RULES = os.path.normpath(os.path.join(HERE, "..", "..", "..", "rules"))
 SETTINGS = "# potato settings\n\nLevel: 2\n"
 
 
-def place(target: str, write, dry_run: bool, counts: list) -> None:
+def place(target: str, write: collections.abc.Callable[[str], None], dry_run: bool, counts: list) -> None:
     if os.path.exists(target):
         print(f"skipped: {target} (exists)")
         counts[1] += 1
@@ -31,7 +32,7 @@ def place(target: str, write, dry_run: bool, counts: list) -> None:
     counts[0] += 1
 
 
-def write_text(text: str):
+def write_text(text: str) -> collections.abc.Callable[[str], None]:
     def write(target: str) -> None:
         with open(target, "w", encoding="utf-8") as f:
             f.write(text)

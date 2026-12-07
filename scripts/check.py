@@ -24,7 +24,10 @@ TIMEOUT = 600
 def python_scripts() -> list[str]:
     patterns = (".claude/skills/*/scripts/*.py", "scripts/*.py", ".claude/hooks/*.py",
                 "packaging/evals/_shared/evalgrade.py", "tests/*.py")
-    return sorted(p for pattern in patterns for p in glob.glob(os.path.join(ROOT, pattern)))
+    found = []
+    for pattern in patterns:
+        found += glob.glob(os.path.join(ROOT, pattern))
+    return sorted(found)
 
 
 def checks() -> list[tuple[str, list[str] | None, str]]:

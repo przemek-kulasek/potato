@@ -20,7 +20,7 @@ GIT_CMD = re.compile(r"(?:^|[;&|(\s])git\b([^;&|]*)")
 TARGET = re.compile(r"(?:^|[\s:])(?:refs/heads/)?(?:main|master)(?![\w./-])")
 
 
-def git_out(cwd, *args):
+def git_out(cwd: str | None, *args: str) -> str:
     try:
         out = subprocess.run(["git", *args], cwd=cwd, capture_output=True, text=True, timeout=5)
     except (OSError, subprocess.SubprocessError):
@@ -28,17 +28,17 @@ def git_out(cwd, *args):
     return out.stdout.strip() if out.returncode == 0 else ""
 
 
-def branch(cwd):
+def branch(cwd: str | None) -> str:
     return git_out(cwd, "rev-parse", "--abbrev-ref", "HEAD")
 
 
-def upstream_branch(cwd):
+def upstream_branch(cwd: str | None) -> str:
     """Branch name of the current branch's upstream (origin/main -> main); "" when there is none."""
     up = git_out(cwd, "rev-parse", "--abbrev-ref", "--symbolic-full-name", "@{u}")
     return up.split("/", 1)[1] if "/" in up else up
 
 
-def push_reason(args, cwd):
+def push_reason(args: str, cwd: str | None) -> str | None:
     current = branch(cwd)
     if current in PROTECTED or TARGET.search(args):
         return f"git push to a protected branch (current: '{current}')"
@@ -49,7 +49,7 @@ def push_reason(args, cwd):
     return None
 
 
-def main():
+def main() -> int:
     try:
         data = json.load(sys.stdin)
     except Exception:
