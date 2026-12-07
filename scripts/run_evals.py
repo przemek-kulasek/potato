@@ -2,7 +2,7 @@
 """Run the potato evals and write one report (stdlib only).
 
 Usage: run_evals.py [skills|build|all] [--runs N] [--max-cost-usd C] [--out DIR] [--case GLOB]
-                    [--build-timeout-min M]
+                    [--no-baseline] [--build-timeout-min M]
 
   skills  run the eval cases in plugin/evals/ with `claude plugin eval` (with and without potato)
   build   build the wordcount app from packaging/evals/_fixtures/build-wordcount at level 3 with
@@ -13,6 +13,7 @@ Usage: run_evals.py [skills|build|all] [--runs N] [--max-cost-usd C] [--out DIR]
   --max-cost-usd C    cost cap for the whole run; on reaching it the run stops and reports partial results
   --out DIR           results folder (default .eval-results/<timestamp>/)
   --case GLOB         only the skill cases whose name matches GLOB
+  --no-baseline       skip the run without potato (half the usage; baseline fields are empty)
   --build-timeout-min wall time limit for the build (default 45)
 
 Writes <out>/report.json:
@@ -118,12 +119,12 @@ def skill_summary(result: dict) -> dict:
             "partial": bool(result.get("partial")), "spent_usd": round(result.get("costUsd") or 0, 4)}
 
 
-def run_skills(out: str, runs: int, cap, case) -> dict:
+def run_skills(out: str, runs: int, cap, case, baseline: bool = True) -> dict:
     dest = os.path.join(out, "skills")
     os.makedirs(dest, exist_ok=True)
     result_path = os.path.join(dest, "result.json")
     cmd = ["claude", "plugin", "eval", PLUGIN, "--trust-plugin", "--scaffold", "--allow-tools", ALLOW_EVAL,
-           "--runs", str(runs), "--ablation", "with-without", "--no-publish", "--keep-temp",
+           "--runs", str(runs), "--ablation", "with-without" if baseline else "none", "--no-publish", "--keep-temp",
            "--output-dir", dest, "--json", result_path]
     if cap is not None:
         cmd += ["--max-cost-usd", str(cap)]
@@ -263,6 +264,7 @@ def main(argv: list) -> int:
     parser.add_argument("--out", default=None)
     parser.add_argument("--case", default=None)
     parser.add_argument("--build-timeout-min", type=float, default=45)
+    parser.add_argument("--no-baseline", action="store_true")
     parser.add_argument("-h", "--help", action="store_true")
     try:
         args = parser.parse_args(argv)
@@ -280,7 +282,7 @@ def main(argv: list) -> int:
     os.makedirs(out, exist_ok=True)
     report = {"runs": args.runs, "cap_usd": args.max_cost_usd, "spent_usd": 0.0, "skills": None, "build": None}
     if args.command in ("skills", "all"):
-        report["skills"] = run_skills(out, args.runs, args.max_cost_usd, args.case)
+        report["skills"] = run_skills(out, args.runs, args.max_cost_usd, args.case, not args.no_baseline)
         report["spent_usd"] += report["skills"]["spent_usd"]
     if args.command in ("build", "all"):
         cap = args.max_cost_usd

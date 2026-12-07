@@ -9,7 +9,7 @@ allowed-tools: Bash, Read, Edit, Glob, Grep, AskUserQuestion
 
 Find the weakest eval case, fix the skill behind it in the built plugin of a scratch copy, and keep the fix only when the evals prove it better. The real repo changes only after the user approves.
 
-`I` = `python3 ${CLAUDE_SKILL_DIR}/scripts/improvetool.py`. `E` = `python3 <dir>/scripts/run_evals.py skills --runs 3`.
+`I` = `python3 ${CLAUDE_SKILL_DIR}/scripts/improvetool.py`. `E` = `python3 <dir>/scripts/run_evals.py skills --runs 3 --no-baseline` (the loop compares only scores with potato).
 
 ## Steps
 
