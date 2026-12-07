@@ -118,9 +118,11 @@ Rerun in this session: `py_compile` OK; `node --check` workflows OK; `unittest t
 | # | Severity | Where | Req | Finding |
 |---|---|---|---|---|
 | F1 | low | `.claude/skills/potato-idea/SKILL.md:21` | R11 | Append mode is proved only by reading the skill: no sample run appends to an existing roadmap and checks that rows, numbers and folders stay. Same for R3 (stack research path) and R9 (interactive approval). Worth one append-mode sample run. |
-| F2 | low | `.claude/skills/potato-spec/scripts/spectool.py:363` | - | `rules/clean-code.md`: "Replace a boolean flag argument that switches behaviour with two functions". `roadmap(root, check_only)` switches between check output and JSON output on the flag. |
+| F2 | low | `.claude/skills/potato-spec/scripts/spectool.py:363` | - | `rules/clean-code.md`: "Replace a boolean flag argument that switches behaviour with two functions". `roadmap(root, check_only)` switches between check output and JSON output on the flag. fixed: split into roadmap_check and roadmap_json |
 | F3 | low | `.claude/skills/potato-spec/scripts/spectool.py:282` | - | `rules/python.md`: "Add type hints to every public function signature". `roadmap_state`, `parse_roadmap` and `roadmap` have none (the rest of the file has none either). |
-| F4 | low | `.claude/skills/potato-spec/scripts/spectool.py:300` | - | `rules/clean-code.md`: "Keep functions short enough to understand at once". `parse_roadmap` is about 60 lines and mixes reading the file, parsing the table, checking folders and Needs, cycle detection and state lookup. |
+| F4 | low | `.claude/skills/potato-spec/scripts/spectool.py:300` | - | `rules/clean-code.md`: "Keep functions short enough to understand at once". `parse_roadmap` is about 60 lines and mixes reading the file, parsing the table, checking folders and Needs, cycle detection and state lookup. fixed: split into feature_rows, check_features and find_cycles |
 | F5 | low | `.claude/skills/potato-spec/scripts/spectool.py:334` | - | `rules/clean-code.md`: "one-letter names only for short loop indexes". New code names a table row `r`, a Needs entry `x` and a match `m`. |
 
 No high or medium findings: every requirement has a test, a sample result or a matching skill step, and no bug, security issue or unplanned change was found (the router fallback removal and the `## Out of scope` section in `specs/roadmap.md` are logged in the Decision log).
+
+Accepted F1 (tidy 2026-12-07): append mode needs a paid sample run; left for an idea eval case.

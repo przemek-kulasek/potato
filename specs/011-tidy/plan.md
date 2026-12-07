@@ -146,6 +146,8 @@ Security check: not needed (no auth, secrets, dependencies or parsing of untrust
 | F3 | low | `.claude/skills/potato-tidy/scripts/tidytool.py:211` | R4 | The suffix match uses tracked files only, so a file that exists but is not yet committed is reported stale: `scan` on this branch reports `README.md:155 names tidytool.py which does not exist`. Fine after commit, noisy while working. |
 | F4 | low | `plan.md` Progress S6-S10 | SC1-SC6 | The `claude -p` sample runs were not rerun in review (scratch repos gone, cost). Rechecked here: py_compile and node --check exit 0, usage prints, `scan` on this repo returns findings, docs, rules and open_fixes as specified, `open --level 3 --root` on a scratch repo wrote one `specs/001-fix-x/fix.md`. R15 has no real cloud task, by plan decision. |
 
+Accepted F4 (tidy 2026-12-07): the sample runs cannot be rerun; the scan and open logic were rechecked.
+
 ## Evaluation
 
 Date: 2026-12-06 · Result: Pass · Started with: `python3 .claude/skills/potato-tidy/scripts/tidytool.py scan|open` in a scratch git repo (no app to start; no browser)

@@ -114,6 +114,8 @@ Date: 2026-12-06 · Verdict: Pass
 
 Rerun in review (2026-12-06): `py_compile` and `node --check` exit 0 with no output; `wc -l` gives potato-idea 32, potato-plan 41, potato-context 40, potato-evaluate 43 (SC4 limits 37, 45, 45, 48); `grep -c "health check"` gives 2, 1, 1, 2 for idea, plan, context, evaluate; `spectool.py roadmap --check` prints `OK: roadmap valid (14 features)`. `git diff --stat` touches only the seven files the plan names (13 insertions, 8 deletions). No `.claude/rules/markdown.md` rule broken in the changed lines; no em dashes added. The Evaluation above (Result: Fail, E6) predates S10 and should be rerun.
 
+Accepted F1 (tidy 2026-12-07): scratch evidence is gone; the skeleton rules are now covered by spectool tests and the plan skill.
+
 ## Evaluation
 
 Date: 2026-12-06 · Result: Pass · Started with: `docker compose up --build` (in a sample app built in a scratch directory by `claude -p` running `/potato-idea`, `/potato-architect`, `/potato-spec`, `/potato-plan`, `/potato-implement` at level 4 with this branch's skills; potato itself has no start command or service)

@@ -113,8 +113,10 @@ Reran in this session: `improvetool.py selftest` printed 11 of 11 (also from `pl
 |---|---|---|---|---|
 | F1 | low | `.claude/skills/potato-improve/scripts/improvetool.py:214` | - | `rules/python.md`: "Add type hints to every public function signature". `load_builder(repo: str)` has no return type. The same gap is in `Mapper.__init__(self, bp)` (:225), `Mapper.source` (:235) and `quiet(fn, *args)` (:349). |
 | F2 | low | `scripts/run_evals.py:78` | - | `rules/python.md`: "Keep comprehensions to one `for` and one condition". `usage_tokens` uses a generator with two `for` clauses (moved from `stream_metrics`). |
-| F3 | low | `specs/014-self-improve/spec.md` R4, R7 | R4 | When every case passes (score 1.0), the score cannot go higher, so R7 drops every token-cutting edit that R4 proposes. US1 scenario 2 can never keep an edit. The code follows the spec. The spec question is still open in Surprises. |
+| F3 | low | `specs/014-self-improve/spec.md` R4, R7 | R4 | When every case passes (score 1.0), the score cannot go higher, so R7 drops every token-cutting edit that R4 proposes. US1 scenario 2 can never keep an edit. The code follows the spec. The spec question is still open in Surprises. fixed: keep rule for all-pass cases, specs/016-harden-the-flow R21 |
 | F4 | low | `specs/014-self-improve/plan.md` Outcome | R11, SC5 | No live run reached the cost cap. The cap stop is shown only by design, the selftest partial-DROP check and the feature 12 cap in `run_evals.py`. |
+
+Accepted F4 (tidy 2026-12-07): no live run reached the cap; covered by the selftest partial-DROP check.
 
 ## Evaluation
 

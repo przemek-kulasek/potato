@@ -147,7 +147,9 @@ Reviewed commit `ae9a11b` (already on `main`, so the diff against the merge base
 
 | # | Severity | Where | Req | Finding |
 |---|---|---|---|---|
-| F1 | low | `.claude/workflows/potato-flow.js:79` | R16 | With no folder the run ends on `Usage: /potato-flow specs/NNN-slug [--rounds N]`, not a `Next:` line (harness `no folder`: last log is the usage line). The usage line is still the right next action. |
+| F1 | low | `.claude/workflows/potato-flow.js:79` | R16 | With no folder the run ends on `Usage: /potato-flow specs/NNN-slug [--rounds N]`, not a `Next:` line (harness `no folder`: last log is the usage line). The usage line is still the right next action. fixed: potato-flow with no folder now runs build mode (specs/006-build-the-roadmap) |
 | F2 | low | `.claude/hooks/potato-banner.py`, `.claude/rules/*.md`, `.claude/settings.json` SessionStart | - | The feature commit also adds a banner hook and 13 rule files that no plan step asks for. They are named in the commit message, so they look deliberate, but they are outside this feature. |
 | F3 | low | plan.md Validation | SC1, SC4 | The e2e evidence (S5) and the original unit and harness files lived only in a scratchpad that no longer exists, so the Validation commands can't be rerun as written. The reviewer's rebuilt checks cover the same logic; the interactive e2e was not rerun. |
 | F4 | low | plan.md Outcome | R5, R9 | The `Changes needed` loop is proved with fakes only (as Outcome says). The first real review that ends in `Changes needed` will be the true test. |
+
+Accepted F2, F3, F4 (tidy 2026-12-07): F2 was deliberate and is committed; F3 the scratch evidence is gone and the logic now has tests in tests/; F4 the Changes needed loop ran for real in the 016 review (round 1, two findings fixed).

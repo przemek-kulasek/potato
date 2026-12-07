@@ -99,6 +99,8 @@ Security check: not needed (diff only changes skill Markdown, README and workflo
 
 Reviewer notes: spec R1-R9 map to SKILL.md step 6 and the Record line as written; verdict rule and hand-to-implement path unchanged, so R4, R8, R9 hold. No em dashes in added lines (rules/markdown.md).
 
+Accepted F1, F2 (tidy 2026-12-07): the model change was committed on its own; the sample runs cannot be rerun.
+
 ## Evaluation
 
 Date: 2026-12-06 · Result: Pass · Started with: `claude -p "/potato-review specs/001-x level 3" --allowedTools "Bash Read Edit Write Glob Grep Agent Skill" --output-format stream-json` in scratch sample repos (no app to start; skill run end to end)

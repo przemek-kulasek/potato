@@ -116,8 +116,7 @@ Rerun in this session: `py_compile` OK, `node --check .claude/workflows/*.js` OK
 
 | # | Severity | Where | Req | Finding |
 |---|---|---|---|---|
-| F1 | low | `.claude/skills/potato-board/scripts/board.py:275` | - | A non-numeric `Content-Length` on `POST /api/level` raises an unhandled `ValueError` (traceback in the server log, connection dropped, curl shows `000`); return 400 instead. |
-| F2 | low | `.claude/skills/potato-board/scripts/board.py:25` | - | `rules/clean-code.md`: "Delete dead code": `import socket` is never used. |
-| F3 | low | `.claude/skills/potato-board/scripts/board.py:65` | - | `rules/python.md`: "Keep comprehensions to one `for` and one condition": `agent_decisions` nests two `for` clauses. |
-
+| F1 | low | `.claude/skills/potato-board/scripts/board.py:275` | - | A non-numeric `Content-Length` on `POST /api/level` raises an unhandled `ValueError` (traceback in the server log, connection dropped, curl shows `000`); return 400 instead. fixed: POST /api/level catches ValueError and returns 400 |
+| F2 | low | `.claude/skills/potato-board/scripts/board.py:25` | - | `rules/clean-code.md`: "Delete dead code": `import socket` is never used. fixed: no socket import left |
+| F3 | low | `.claude/skills/potato-board/scripts/board.py:65` | - | `rules/python.md`: "Keep comprehensions to one `for` and one condition": `agent_decisions` nests two `for` clauses. fixed: agent_decisions has one for clause |
 Fixed at ship (2026-12-05): F1 `Content-Length` parse moved inside the `try`, a bad value now returns 400 (checked with curl); F2 unused `import socket` removed; F3 `agent_decisions` uses one generator over `AGENT_RE.findall`. `py_compile` OK, live `/api/state` unchanged.
