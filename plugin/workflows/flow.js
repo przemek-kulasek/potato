@@ -1,6 +1,6 @@
 export const meta = {
   name: 'flow',
-  description: 'Run the potato implement and review loop on one approved feature, or build the whole approved roadmap at level 3-4 (spec, plan, implement, review and commit per feature, then evaluate once at the end), each step in a fresh agent',
+  description: 'Run the potato implement and review loop on one approved feature, or build the whole approved roadmap at level 3-4 (spec, plan, implement, review and commit per feature on one build branch; the walking skeleton is evaluated before it ships, the rest once at the end), each step in a fresh agent',
   whenToUse: 'One feature after /potato:plan is approved: /potato:flow specs/NNN-slug [--rounds N] [--level N], stops before ship. Whole roadmap at level 3-4 after the roadmap is approved: /potato:flow [--rounds N] [--level N], commits per feature, never pushes.',
   phases: [{ title: 'Spec' }, { title: 'Plan' }, { title: 'Implement' }, { title: 'Review' }, { title: 'Evaluate' }, { title: 'Ship' }],
 }
@@ -13,8 +13,11 @@ const USAGE = 'Usage: /potato:flow specs/NNN-slug [--rounds N] [--level N], or /
 const STATE = 'potato-spectool state'
 const BUILD = 'potato-spectool build'
 const BUILD_STEPS = ['spec', 'plan', 'implement', 'review', 'evaluate', 'ship']
-// Implement and review need the strongest model; the other steps follow a template.
-const STEP_MODEL = { spec: 'sonnet', plan: 'sonnet', evaluate: 'sonnet', ship: 'sonnet' }
+// Plan, implement and review need the strongest model (a plan mistake carries into every later step);
+// the other steps follow a template.
+const STEP_MODEL = { spec: 'sonnet', evaluate: 'sonnet', ship: 'sonnet' }
+// Build mode stops before a step when a token budget is set and less than this is left.
+const MIN_TOKENS_LEFT = 100000
 const STATUS_OPTS = { label: 'status', model: 'haiku', effort: 'low' }
 const PHASES = { spec: 'Spec', plan: 'Plan', implement: 'Implement', review: 'Review', evaluate: 'Evaluate', ship: 'Ship' }
 
@@ -104,8 +107,10 @@ const BUILD_SCHEMA = {
     done: { type: 'number' },
     left: { type: 'number' },
     agent_decisions: { type: 'number' },
+    branch: { type: 'string' },
+    evaluated: { type: 'array', items: { type: 'string' } },
   },
-  required: ['action', 'folder', 'step', 'message', 'next', 'findings', 'hash', 'done', 'left', 'agent_decisions'],
+  required: ['action', 'folder', 'step', 'message', 'next', 'findings', 'hash', 'done', 'left', 'agent_decisions', 'branch', 'evaluated'],
 }
 
 function shellQuote(text) {
@@ -119,13 +124,14 @@ function buildStatusPrompt(runs, rounds, level) {
     `${BUILD} --reviews-json ${shellQuote(JSON.stringify(runs))} --rounds ${rounds}${lv}`,
     'Return the fields of the JSON it prints unchanged.',
     'If it fails or prints no JSON, return action "stop", folder "", step "", findings [], hash "", done 0, left 0,',
-    'agent_decisions 0, message = the error, next = "Next: fix the cause and run /potato:flow again".',
+    'agent_decisions 0, branch "", evaluated [], message = the error, next = "Next: fix the cause and run /potato:flow again".',
   ].join('\n')
 }
 
-function buildStepPrompt(step, folder, level) {
+function buildStepPrompt(step, folder, level, branch) {
+  const onBranch = branch && (step === 'implement' || step === 'ship') ? ` branch ${branch}` : ''
   return [
-    `Use the Skill tool to run the skill "potato:${step}" with the argument "${folder} level ${level}", and follow it to the end.`,
+    `Use the Skill tool to run the skill "potato:${step}" with the argument "${folder} level ${level}${onBranch}", and follow it to the end.`,
     '',
     `You run inside the potato:flow workflow in build mode at level ${level}. No user is present and nobody will answer questions.`,
     '- Never ask the user anything.',
@@ -137,7 +143,7 @@ function buildStepPrompt(step, folder, level) {
     '  still fails after 3 real attempts, or a question that the files do not settle. Put the question in "question".',
     '- If you cannot finish for another reason, return status "failed" with the cause as summary.',
     step === 'ship'
-      ? '- Commit only as potato:ship says at this level (one commit on the build/<slug> branch). Never push, merge or open a pull request.'
+      ? `- Commit only as potato:ship says at this level: one commit, on the current branch, or on ${branch || 'the build branch'} when the current branch is the default branch. Never push, merge or open a pull request.`
       : '- Never commit, push, merge or open a pull request.',
     'When the skill has finished, return status "done" with a one-line summary.',
   ].join('\n')
@@ -149,8 +155,21 @@ function end(message, next, findings) {
   log(next)
 }
 
+function hasBudget() {
+  return typeof budget !== 'undefined' && budget
+}
+
+function spentTokens() {
+  return hasBudget() ? budget.spent() : 0
+}
+
+function lowOnBudget() {
+  return Boolean(hasBudget() && budget.total && budget.remaining() < MIN_TOKENS_LEFT)
+}
+
 function summary(st, steps) {
-  return `Features done: ${st.done}, left: ${st.left}. Decisions made by the agent: ${st.agent_decisions}. Steps run: ${steps}.`
+  const tokens = hasBudget() ? ` Output tokens: ${spentTokens()}.` : ''
+  return `Features done: ${st.done}, left: ${st.left}. Decisions made by the agent: ${st.agent_decisions}. Steps run: ${steps}.${tokens}`
 }
 
 async function build(rounds, level) {
@@ -160,9 +179,13 @@ async function build(rounds, level) {
   let cap = null
   let last = null
   const shipped = []
+  const evaluated = new Set()
+  const started = {}
+  // Leave out folders evaluated in this run and those whose plan.md already records a passing evaluation.
+  const toEvaluate = () => shipped.filter((f) => !evaluated.has(f) && !((last && last.evaluated) || []).includes(f))
   const stopEnd = (message, next) => {
     if (last) log(summary(last, steps))
-    if (shipped.length) return finalEvaluate(shipped, { message, next })
+    if (toEvaluate().length) return finalEvaluate(toEvaluate(), { message, next })
     end(message, next)
   }
   while (true) {
@@ -176,7 +199,7 @@ async function build(rounds, level) {
     }
     if (st.action !== 'run') {
       log(summary(st, steps))
-      if (shipped.length) return finalEvaluate(shipped, st)
+      if (toEvaluate().length) return finalEvaluate(toEvaluate(), st)
       return end(st.message, st.next, st.findings)
     }
     const { folder, step } = st
@@ -184,8 +207,13 @@ async function build(rounds, level) {
       return stopEnd(`Unknown step "${step}" for "${folder}".`, 'Next: check spectool.py build, then /potato:flow')
     }
     if (steps >= cap) return stopEnd(`Step limit (${cap}) reached.`, 'Next: /potato to see where it stands, then /potato:flow')
+    if (lowOnBudget()) {
+      return stopEnd(`Token budget nearly spent (${budget.remaining()} left) before ${folder} ${step}.`,
+        'Next: /potato:flow to continue (raise the token budget)')
+    }
+    if (!(folder in started)) started[folder] = spentTokens()
     const lv = level || String(st.level || 3)
-    const res = await agent(buildStepPrompt(step, folder, lv), { label: `${folder} ${step}`, phase: PHASES[step], model: STEP_MODEL[step], schema: STEP_SCHEMA })
+    const res = await agent(buildStepPrompt(step, folder, lv, st.branch), { label: `${folder} ${step}`, phase: PHASES[step], model: STEP_MODEL[step], schema: STEP_SCHEMA })
     steps++
     if (step === 'review' || step === 'evaluate') {
       runs[folder] = runs[folder] || { review: 0, evaluate: 0 }
@@ -198,7 +226,11 @@ async function build(rounds, level) {
         `Next: answer it with /potato ${folder} --level 1 (or write the answer into the spec or plan), then /potato:flow to resume`)
     }
     if (res.status !== 'done') return stopEnd(`${folder} ${step} failed.`, 'Next: fix the cause, then /potato:flow to resume')
-    if (step === 'ship') shipped.push(folder)
+    if (step === 'evaluate') evaluated.add(folder)
+    if (step === 'ship') {
+      shipped.push(folder)
+      if (hasBudget()) log(`${folder}: ${spentTokens() - started[folder]} output tokens`)
+    }
     before = { hash: st.hash, folder, step }
   }
 }

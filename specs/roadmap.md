@@ -45,6 +45,7 @@ Build in this order. Each line is one spec folder.
 | 12 | Process evals | `specs/013-process-evals` | 11 |
 | 13 | Self-improve | `specs/014-self-improve` | 12 |
 | 14 | Docs and README | `specs/015-docs-and-readme` | 13 |
+| 15 | Harden the flow | `specs/016-harden-the-flow` | 14 |
 
 Also: ship `specs/001-potato-flow` (implemented, review passed, not marked Done).
 

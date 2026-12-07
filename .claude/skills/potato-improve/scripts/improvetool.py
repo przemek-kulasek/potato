@@ -18,7 +18,9 @@ there. Only `apply` maps the kept plugin edits back to the .claude/ source of th
                      Any other changed path is printed as `refused: <path>`, reverted, and the exit is 1.
   compare BEFORE AFTER
                      over the cases both reports hold: `KEEP <why>` when the after mean score is higher
-                     and the after tokens are not higher, else `DROP <why>`. A partial after is `DROP`.
+                     and the after tokens are not higher; when every case scored 1.0 before, when the
+                     score is not lower and the tokens are lower; else `DROP <why>`. A partial after
+                     is `DROP`.
   keep DIR REPORT    commit the changes in the scratch repo (if any) and merge REPORT's cases into the
                      kept report next to DIR (kept.json). Use it once with the baseline report too.
   drop DIR           reset and clean the scratch repo
@@ -155,6 +157,9 @@ def cmd_guard(repo: str) -> int:
     return code
 
 
+PERFECT = 1.0
+
+
 def compare(before: dict, after: dict) -> str:
     a = skills_of(after)
     if a.get("partial"):
@@ -168,6 +173,8 @@ def compare(before: dict, after: dict) -> str:
     tb = sum((b.get("tokens") or {}).get(c, 0) for c in shared)
     ta = sum((a.get("tokens") or {}).get(c, 0) for c in shared)
     why = f"score {mb:.2f} -> {ma:.2f}, tokens {tb} -> {ta} ({', '.join(shared)})"
+    if mb >= PERFECT:  # an all-pass case cannot score higher, so a costly round must win on tokens
+        return f"KEEP {why}" if ma >= mb and ta < tb else f"DROP not fewer tokens at the same score: {why}"
     if ma <= mb:
         return f"DROP score not higher: {why}"
     if ta > tb:
@@ -417,6 +424,13 @@ def selftest() -> int:
                    compare(base, report({"plan-1": 0.67}, {"plan-1": 900})).startswith("KEEP")))
     checks.append(("equal score, fewer tokens: DROP",
                    compare(base, report({"plan-1": 0.5}, {"plan-1": 10})).startswith("DROP score")))
+    perfect = report({"plan-1": 1.0}, {"plan-1": 1000})
+    checks.append(("all pass, same score, fewer tokens: KEEP",
+                   compare(perfect, report({"plan-1": 1.0}, {"plan-1": 900})).startswith("KEEP")))
+    checks.append(("all pass, same score, equal tokens: DROP",
+                   compare(perfect, report({"plan-1": 1.0}, {"plan-1": 1000})).startswith("DROP")))
+    checks.append(("all pass, lower score, fewer tokens: DROP",
+                   compare(perfect, report({"plan-1": 0.67}, {"plan-1": 10})).startswith("DROP")))
     checks.append(("partial rerun: DROP",
                    compare(base, report({"plan-1": 1.0}, {"plan-1": 10}, True)).startswith("DROP partial")))
     checks.append(("no shared case: DROP",

@@ -1,7 +1,7 @@
 ---
 name: implement
 description: Implement an approved plan (specs/NNN-slug/plan.md) step by step, run each step's check, track progress in the plan, and prove at the end that every spec requirement is met. Use when the user wants to implement, build, execute or continue a planned feature.
-argument-hint: <specs/NNN-slug>
+argument-hint: <specs/NNN-slug> [level N] [branch NAME]
 allowed-tools: Bash, Read, Write, Edit, Glob, Grep, AskUserQuestion, Agent
 ---
 
@@ -15,7 +15,7 @@ Build what the approved plan says, check each step, and prove the spec is met. W
 
 1. **Gate.** Level `L` = `level N` in the argument, else the first line of `T level`. Folder from the argument, else `T find`. Both `spec.md` and `plan.md` must say `Status: Approved`. If not, name the skill to run first and stop.
 2. **Read first.** CLAUDE.md, `spec.md`, `plan.md` (including Progress, to resume where the last session stopped, and any steps added by a review).
-3. **Branch.** On the default branch, create `feat/NNN-slug` (level 1-2) or `build/<slug>` (level 3-4, slug = the spec folder name). On another branch, keep it. Never commit to the default branch unless the user said so.
+3. **Branch.** On the default branch, create the branch the argument names with `branch <name>`, else `feat/NNN-slug` (level 1-2) or `build/<slug>` (level 3-4, slug = the spec folder name); if it exists, switch to it. On another branch, keep it. Never commit to the default branch unless the user said so.
 4. **Each open step**, in order:
    1. Implement it, following the plan and the repo's conventions.
    2. Run its `check:` command. Fix until it passes.

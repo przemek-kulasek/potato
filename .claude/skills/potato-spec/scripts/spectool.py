@@ -25,9 +25,19 @@ Usage (stdlib only):
   spectool.py build [--reviews-json J] [--rounds N] [--level N] [--root DIR]
                                          print the next build mode step over specs/roadmap.md as JSON: action
                                          "run" (folder, step = spec/plan/implement/review/evaluate/ship) or
-                                         "stop" (message, next, findings), plus level, hash, done, left and
-                                         agent_decisions; J = {"specs/NNN-slug": {"review": N, "evaluate": N}}
+                                         "stop" (message, next, findings), plus level, hash, done, left,
+                                         agent_decisions, branch (build/<slug of the roadmap title>) and
+                                         evaluated (feature folders whose plan.md has Result: Pass);
+                                         stops first when `brief --check` finds problems; the walking
+                                         skeleton (feature 1 titled "Walking skeleton ...") is evaluated
+                                         before it ships; J = {"specs/NNN-slug": {"review": N, "evaluate": N}}
                                          (a number counts reviews), runs so far per feature; --rounds = limit (2)
+  spectool.py brief [--check] [--root DIR]
+                                         list roadmap features whose spec is not Approved or Done and whose
+                                         brief.md is missing, has fewer than 3 answer lines (`- question: answer`)
+                                         or an open answer (empty, TBD, unknown, ?, [NEEDS CLARIFICATION]);
+                                         JSON {problems: [...]}; with --check print the problems or OK and
+                                         exit 1 or 0
   spectool.py roadmap [--check] [--root DIR]
                                          print specs/roadmap.md as JSON {status, product, features: [{n, title,
                                          folder, needs, state}]}; state = backlog (no approved spec), plan,
@@ -47,6 +57,7 @@ import os
 import re
 import subprocess
 import sys
+import unicodedata
 
 SECTIONS = ["Why", "User stories", "Requirements", "Edge cases", "Success criteria",
             "Constraints", "Out of scope", "Decisions", "Open questions"]
@@ -64,6 +75,10 @@ AGENT_RE = re.compile(r"decided by (the )?agent", re.I)
 OPEN_STEP_RE = re.compile(r"^\s*-\s*\[ \]\s*\*\*S\d+", re.M)
 EVAL_DONE_RE = re.compile(r"^\s*-\s*\[x\]\s*\*\*S\d+\*\*\s*\(eval E\d+\)", re.M | re.I)
 LEVEL_RE = re.compile(r"^Level:\s*(\S+)", re.M)
+ANSWER_RE = re.compile(r"^\s*[-*]\s+(.+?):(?:\s+(.*))?$")
+OPEN_ANSWER_RE = re.compile(r"^(tbd|unknown|\?+)?\.?$|\[NEEDS CLARIFICATION", re.I)
+MIN_ANSWERS = 3
+SKELETON_RE = re.compile(r"^walking skeleton\b", re.I)
 DEFAULT_LEVEL = 2
 LEVELS = {1: "Guided", 2: "Balanced", 3: "Auto", 4: "Full"}
 GATES = [  # gate, then its value at levels 1, 2, 3, 4
@@ -481,7 +496,58 @@ def eval_fixes_unreviewed(text: str, result: str) -> bool:
             and section_after(text, "Evaluation", "Review"))
 
 
-def build_step(folder: str, runs: dict, rounds: int) -> tuple[str, str, list[str]]:
+def brief_problems(path: str) -> list[str]:
+    """Why a brief.md is not ready for an unattended spec step; [] when it is."""
+    if not os.path.isfile(path):
+        return ["missing"]
+    with open(path, encoding="utf-8") as f:
+        text = re.sub(r"<!--.*?-->", "", f.read(), flags=re.S)
+    answers = []
+    for line in text.splitlines():
+        m = ANSWER_RE.match(line)
+        if m:
+            answers.append((line.strip(), (m.group(2) or "").strip()))
+    problems = [f"open answer: {line}" for line, answer in answers if OPEN_ANSWER_RE.search(answer)]
+    if len(answers) < MIN_ANSWERS:
+        problems.insert(0, f"thin ({len(answers)} answers, needs {MIN_ANSWERS})")
+    return problems
+
+
+def briefs(root: str, features: list[dict]) -> list[str]:
+    """'<folder>/brief.md: <problem>' for every feature without an approved or done spec."""
+    out = []
+    for r in features:
+        folder = os.path.normpath(os.path.join(root, r["folder"]))
+        if status(os.path.join(folder, "spec.md")) in ("Approved", "Done"):
+            continue
+        out += [f"{os.path.normpath(r['folder'])}/brief.md: {p}" for p in brief_problems(os.path.join(folder, "brief.md"))]
+    return out
+
+
+def brief_cmd(root: str, check_only: bool) -> int:
+    """Print the brief problems (JSON, or lines with --check); exit 1 with --check when there are some."""
+    data, problems = parse_roadmap(root)
+    if data is None:
+        print(problems[0])
+        return 2
+    found = briefs(root, data["features"])
+    if not check_only:
+        print(json.dumps({"problems": found}))
+        return 0
+    for line in found:
+        print(line)
+    print(f"NOT OK: {len(found)} problem(s)" if found else "OK: every open feature has a complete brief")
+    return 1 if found else 0
+
+
+def build_branch(product: str) -> str:
+    """build/<slug of the roadmap title>, keeping only a-z, 0-9 and dashes."""
+    ascii_title = unicodedata.normalize("NFKD", product).encode("ascii", "ignore").decode()
+    slug = re.sub(r"[^a-z0-9]+", "-", ascii_title.lower()).strip("-")[:40].rstrip("-")
+    return f"build/{slug or 'roadmap'}"
+
+
+def build_step(folder: str, runs: dict, rounds: int, skeleton: bool = False) -> tuple[str, str, list[str]]:
     """(step, stop_message, findings) for one roadmap feature; step is "" when the build must stop."""
     st = state(folder)
     if st["spec"] not in ("Approved", "Done"):
@@ -501,8 +567,10 @@ def build_step(folder: str, runs: dict, rounds: int) -> tuple[str, str, list[str
         return "implement", "", []
     if st["verdict"] != "Pass" or eval_fixes_unreviewed(text, st["evaluation"]):
         return "review", "", []
+    if skeleton and st["evaluation"] != "Pass":
+        return "evaluate", "", []  # later features build on the skeleton, so check it runs before they start
     if st["evaluation"] != "Fail":
-        return "ship", "", []  # the build evaluates all shipped features once at the end
+        return "ship", "", []  # the build evaluates the other shipped features once at the end
     return "evaluate", "", []
 
 
@@ -510,7 +578,7 @@ def build(root: str, runs_json: str, rounds: int, level: int | None) -> dict:
     """Next build mode step over the roadmap, as a dict."""
     level = level if level is not None else read_level(root)
     out = {"action": "stop", "folder": "", "step": "", "message": "", "next": "", "findings": [],
-           "level": level, "hash": "", "done": 0, "left": 0, "agent_decisions": 0}
+           "level": level, "hash": "", "done": 0, "left": 0, "agent_decisions": 0, "branch": "", "evaluated": []}
 
     def stop(message, next_line, findings=None):
         out.update(message=message, next=next_line, findings=findings or [])
@@ -525,6 +593,11 @@ def build(root: str, runs_json: str, rounds: int, level: int | None) -> dict:
         return stop(f"Roadmap not approved (Status: {data['status']}).", "Next: /potato to approve it")
     if problems:
         return stop("Roadmap has problems.", "Next: fix specs/roadmap.md (spectool.py roadmap --check)", problems)
+    out["branch"] = build_branch(data["product"])
+    thin = briefs(root, data["features"])
+    if thin:
+        return stop("Thin briefs: answer them first.", "Next: complete the briefs (or /potato-idea), then /potato-flow",
+                    thin)
     try:
         runs_all = json.loads(runs_json or "{}")
     except ValueError as err:
@@ -534,7 +607,9 @@ def build(root: str, runs_json: str, rounds: int, level: int | None) -> dict:
     features = sorted(data["features"], key=lambda r: r["n"])
     done = {r["n"] for r in features if r["state"] == "done"}
     out.update(done=len(done), left=len(features) - len(done),
-               agent_decisions=count_agent_decisions(root, features))
+               agent_decisions=count_agent_decisions(root, features),
+               evaluated=[os.path.normpath(r["folder"]) for r in features
+                          if evaluation(os.path.join(root, r["folder"], "plan.md")) == "Pass"])
     left = [r for r in features if r["n"] not in done]
     if not left:
         return stop(f"Build finished: {len(done)} of {len(features)} features done.",
@@ -554,7 +629,8 @@ def build(root: str, runs_json: str, rounds: int, level: int | None) -> dict:
     except (TypeError, ValueError):
         return stop(f"Bad --reviews-json value for {key}: {raw!r}.",
                     "Next: pass a number or {\"review\": N, \"evaluate\": N} per folder, then run again")
-    step, message, findings = build_step(folder, runs, rounds) if os.path.isdir(folder) else ("spec", "", [])
+    skeleton = r["n"] == 1 and bool(SKELETON_RE.match(r["title"]))
+    step, message, findings = build_step(folder, runs, rounds, skeleton) if os.path.isdir(folder) else ("spec", "", [])
     digest = hashlib.sha256(key.encode())
     for name in ("spec.md", "plan.md"):
         path = os.path.join(folder, name)
@@ -675,7 +751,7 @@ def main():
     if check_only:
         sys.argv.remove("--check")
     runs_json = arg("--reviews-json", "{}")
-    if len(sys.argv) < 2 or sys.argv[1] not in ("new", "find", "check", "state", "level", "next", "roadmap", "build"):
+    if len(sys.argv) < 2 or sys.argv[1] not in ("new", "find", "check", "state", "level", "next", "roadmap", "build", "brief"):
         print(__doc__)
         return 2
     cmd, rest = sys.argv[1], sys.argv[2:]
@@ -683,6 +759,8 @@ def main():
         new(" ".join(rest), root, fix)
     elif cmd == "roadmap":
         return roadmap_check(root) if check_only else roadmap_json(root)
+    elif cmd == "brief":
+        return brief_cmd(root, check_only)
     elif cmd == "build":
         if level_arg is not None and not (level_arg.isdigit() and int(level_arg) in LEVELS):
             print(f"Level must be 1, 2, 3 or 4, not {level_arg}.")

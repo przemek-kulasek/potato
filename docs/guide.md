@@ -91,7 +91,7 @@ The level lives in `specs/settings.md` (`Level: N`), default 2. Check it with `p
 | Approve spec and plan | user | user | agent | agent |
 | Implement and review | step by step, user starts each | potato-flow loop | automatic | automatic |
 | Review findings | user decides | user decides | agent fixes, up to the round limit | agent fixes, up to the round limit |
-| Git | user confirms each step | user confirms each step | commit per feature on `build/<slug>`, no push | commit per feature on `build/<slug>`, no push |
+| Git | user confirms each step | user confirms each step | commit per feature on one `build/<slug>` branch, no push | commit per feature on one `build/<slug>` branch, no push |
 
 At levels 3 and 4, questions after the interview are decided by the agent (the recommended option) and logged as such. No level pushes, merges or opens a pull request without asking you.
 
@@ -104,7 +104,8 @@ A gate is a check a step must pass before it runs.
 - **Roadmap and architecture.** Feature work starts after `specs/roadmap.md` is approved. With an approved roadmap and no approved `specs/architecture.md`, the next step is `/potato-architect`. `spectool.py roadmap --check` lists format problems.
 - **Who approves.** The level decides whether you or the agent approves the roadmap, spec and plan (see the table above).
 - **Review rounds.** When a review says `Changes needed`, implement runs again, up to the round limit (2 by default). In build mode one more round runs only when high findings remain.
-- **Git.** `.claude/hooks/guard-main.py` asks for confirmation before a commit to `main`. No step pushes, merges or opens a pull request without asking.
+- **Briefs.** Build mode starts only when every feature without an approved spec has a `brief.md` with at least 3 answers and no open answer. `spectool.py brief --check` lists the gaps.
+- **Git.** `.claude/hooks/guard-main.py` asks for confirmation before a commit on `main`, a push to `main` (`main`, `HEAD:main`, `refs/heads/main`), and a plain `git push` whose upstream is `main`. No step pushes, merges or opens a pull request without asking.
 
 ## Flow steps
 
@@ -117,7 +118,7 @@ What each step reads, writes and checks.
 5. **Spec** (`/potato-spec`). Interviews you until every question is answered. Requirements in EARS (`R1`, `R2`...), acceptance in Given/When/Then, success criteria (`SC1`...). Ends with `Status: Approved`.
 6. **Plan** (`/potato-plan`). Turns the spec into small steps, each with the requirements it covers and a `check:` command, plus Validation commands, Progress, Decision log, Surprises and Outcome sections.
 7. **Implement** (`/potato-implement`). Builds each open step, runs its check, ticks it and logs progress in `plan.md`, so a fresh session can resume. At the end it runs every Validation command and fills Outcome with evidence for each `R#` and `SC#`. It stops and asks only when the spec or plan is wrong, two things conflict, an action is risky or hard to undo, or a check fails after 3 real attempts.
-8. **Review** (`/potato-review`). Independent: reruns the validation, checks the evidence for every requirement, looks for real bugs and scope creep, reports rule violations in changed lines, and writes a verdict (`Pass` or `Changes needed`) with findings in `plan.md`.
+8. **Review** (`/potato-review`). Independent: it reads the spec and the diff first and forms its own view before it reads the implementer's Outcome and Progress. It names at least 3 ways the change can break and checks each (`Break checks` under Review), looks for real bugs and scope creep, reports rule violations in changed lines, reruns the validation, finds the evidence for every requirement itself, and writes a verdict (`Pass` or `Changes needed`) with findings in `plan.md`. A claim in Outcome it cannot confirm is a finding.
 9. **Evaluate** (`/potato-evaluate`). Starts the app with the project's start command and checks each Given/When/Then scenario like a user. Results go into `plan.md`; failures become plan steps.
 10. **Ship** (`/potato-ship`). Marks the work Done, suggests CLAUDE.md updates from what was learned, then commits, pushes and opens a pull request, asking before each step. Never commits to the default branch or merges.
 
@@ -129,7 +130,7 @@ What each step reads, writes and checks.
 
 `/potato-flow specs/NNN-slug` is a Claude Code dynamic workflow (`.claude/workflows/potato-flow.js`) that replaces steps 7 and 8. `/potato` starts it at level 2 and up. It runs `/potato-implement`, then `/potato-review`, each in a fresh agent, in the background. When the review says `Changes needed`, the findings go back to implement and the loop runs again, up to 2 rounds (`--rounds N` to change). For a fix it runs the review only. `--level N` sets the level for this run. The workflow only loops and calls agents; its status logic lives in `spectool.py state`.
 
-It stops and tells you the next step when the spec or plan is not approved, a step needs your answer, a step changes nothing, the round limit is reached, or the review passes (`Next: /potato specs/NNN-slug`). When an agent needs a permission you haven't granted, the run pauses and asks you. It never commits, pushes or ships. Watch it with `/workflows`.
+It stops and tells you the next step when the spec or plan is not approved, a step needs your answer, a step changes nothing, the round limit is reached, or the review passes (`Next: /potato specs/NNN-slug`). When an agent needs a permission you haven't granted, the run pauses and asks you. It never commits, pushes or ships. It does not run evaluate: after the review passes, run `/potato-evaluate specs/NNN-slug` yourself when the feature has a running app to check. Watch it with `/workflows`.
 
 On the Pro plan, turn on dynamic workflows in `/config` first.
 
@@ -137,11 +138,11 @@ On the Pro plan, turn on dynamic workflows in `/config` first.
 
 At level 3 or 4, `/potato-flow` with no folder runs build mode: it builds the whole approved roadmap (`specs/roadmap.md`) without you. `/potato` offers it when the roadmap is approved. Its next step comes from `spectool.py build`.
 
-- **What it does.** For each unfinished feature in roadmap order, it runs `/potato-spec`, `/potato-plan`, `/potato-implement`, `/potato-review` and `/potato-ship`, each in a fresh agent. When the last feature is done, one agent runs `/potato-evaluate` for every feature the run shipped; failures become plan steps that the next `/potato-flow` run fixes. Implement and review use the strongest model (Opus); spec, plan, ship, the final evaluation and the status checks use lighter models (Sonnet, Haiku) to save tokens. A feature waits until every feature in its Needs column is Done. The agent approves specs and plans itself and logs every question it decided as `decided by agent at level N`.
+- **What it does.** For each unfinished feature in roadmap order, it runs `/potato-spec`, `/potato-plan`, `/potato-implement`, `/potato-review` and `/potato-ship`, each in a fresh agent. The walking skeleton (feature 1 titled `Walking skeleton ...`) is evaluated right after its review passes and before it ships, so the start command and health check work before other features build on them. When the last feature is done, one agent runs `/potato-evaluate` for every other feature the run shipped; failures become plan steps that the next `/potato-flow` run fixes. Plan, implement and review use the session's model; spec, ship, the evaluations and the status checks use lighter models (Sonnet, Haiku) to save tokens. A feature waits until every feature in its Needs column is Done. The agent approves specs and plans itself and logs every question it decided as `decided by agent at level N`.
 - **Checks.** Review findings go back to implement, up to 2 reviews per feature (`--rounds N`), plus one more when high findings remain. The final evaluator starts the app and checks each Given/When/Then scenario like a user.
-- **Git.** Each feature is committed on the current branch, or on a new `build/<slug>` branch when you start on the default branch. It never pushes, merges or opens a pull request.
-- **Where it stops.** Level below 3, roadmap missing or not approved, uncommitted changes outside `specs/` before a feature starts, a round limit, a question with no safe answer, a failed or stopped step, a step that changes nothing, or the step limit. Each stop shows the reason and a `Next:` line. Run `/potato-flow` again to resume from the first unfinished step; finished features are not redone.
-- **End.** It logs features done and left, the number of decisions the agent made, and a `Next:` line. Watch it with `/workflows`.
+- **Git.** Every feature is committed on the current branch, or, when you start on the default branch, on one branch named after the roadmap title (`# Roadmap: Word count` gives `build/word-count`). One branch, one commit per feature, one pull request when you are ready. It never pushes, merges or opens a pull request.
+- **Where it stops.** Level below 3, roadmap missing or not approved, a thin or open `brief.md` (before any step), less than 100k output tokens left of a token budget you set for the turn (for example `+2M`), uncommitted changes outside `specs/` before a feature starts, a round limit, a question with no safe answer, a failed or stopped step, a step that changes nothing, or the step limit. Each stop shows the reason and a `Next:` line. Run `/potato-flow` again to resume from the first unfinished step; finished features are not redone.
+- **End.** It logs the output tokens each shipped feature used, features done and left, the number of decisions the agent made, the total output tokens, and a `Next:` line. Watch it with `/workflows`.
 
 ## Examples
 
@@ -190,9 +191,11 @@ python3 .claude/skills/potato-spec/scripts/spectool.py find
 File formats:
 
 - **spec.md.** A `Status:` line, then Why, User stories (`### USn: title (Pn)` with Given/When/Then lines), Requirements (`R#`, in EARS), Edge cases, Success criteria (`SC#`), Constraints, Out of scope, Decisions and Open questions (`None.` when done). `spectool.py check` enforces it.
-- **plan.md.** A `Status:` line, then Context, Approach, Steps (`- [ ] **S#**: ... · covers R# · check: <command>`), Validation, Progress, Decision log, Surprises and Outcome. Review adds a `## Review` section with a verdict and a findings table.
+- **plan.md.** A `Status:` line, then Context, Approach, Steps (`- [ ] **S#**: ... · covers R# · check: <command>`), Validation, Progress, Decision log, Surprises and Outcome. Review adds a `## Review` section with a verdict, break checks and a findings table.
 - **fix.md.** A `Status:` line, current and expected behaviour, root cause, the failing test and the evidence that it now passes.
 - **roadmap.md.** A `Status:` line, the product, decisions and a features table in build order with a folder and a Needs column. `spectool.py roadmap --check` enforces it.
+
+The exact markers the scripts parse, and which skills write them, are in [formats.md](formats.md).
 
 ## Helpers
 
@@ -200,10 +203,10 @@ File formats:
 |---|---|
 | `/potato-board` | Opens a local status board (stdlib Python server on 127.0.0.1, one HTML page, works offline): one card per roadmap feature, spec folder and fix in columns Backlog, Spec, Plan, Building, Review, Done and Bugs, with review verdict, open findings and agent decisions. Click a card to read its files. Updates every 2 seconds while potato works. The level slider sets `specs/settings.md`, the only file it writes. |
 | `/potato-commit` | Writes a Conventional Commits message for your changes and commits after you approve. No AI co-author. |
-| `/potato-evaluate` | Starts the app and checks each acceptance scenario of a reviewed feature like a user (browser tool when configured, else curl, the CLI or tests). Failures become plan steps. Build mode runs it once at the end. |
+| `/potato-evaluate` | Starts the app and checks each acceptance scenario of a reviewed feature like a user (browser tool when configured, else curl, the CLI or tests). Failures become plan steps. Build mode runs it for the walking skeleton before it ships, and once at the end for the rest, leaving out any feature whose plan already records `Result: Pass`. |
 | `/potato-format-md` | Reformats Markdown files for readability without changing the content. |
 | `/potato-language` | Proofreads text and fixes its style. |
-| `/potato-improve` | For potato itself: runs the process evals in a scratch copy, tries one skill edit per round on the weakest case (failed first, else the costliest), keeps it only when the score rises over 3 runs and tokens do not, then shows scores, tokens, time and the diff and asks before applying. `--rounds N` (default 3), `--max-cost-usd C`, `--case GLOB`. |
+| `/potato-improve` | For potato itself: runs the process evals in a scratch copy, tries one skill edit per round on the weakest case (failed first, else the costliest), keeps it only when the score rises over 3 runs and tokens do not (or, for a case that already passes, the score holds and tokens drop), then shows scores, tokens, time and the diff and asks before applying. `--rounds N` (default 3), `--max-cost-usd C`, `--case GLOB`. |
 | `/potato-setup` | Copies the code rules into `.claude/rules/` and a default `specs/settings.md` into a project, skipping files that exist. In the plugin it is `/potato:setup`, the step after install. |
 | `/potato-tidy` | Finds drift (rule violations, dead code, stale docs, open low review findings) and opens up to 5 fix folders for `/potato-fix`. `/potato-tidy schedule` runs it weekly with `/schedule`; scheduled runs deliver a draft PR on a `tidy/<date>` branch. |
 
@@ -217,7 +220,7 @@ Each script is one Python 3 file with the standard library only, and prints its 
 
 | Script | Commands |
 |---|---|
-| [spectool.py](../.claude/skills/potato-spec/scripts/spectool.py) | `new "TITLE" [--fix]` creates the next `specs/NNN-slug/`. `find [QUERY]` lists folders with their status. `check SPEC.md` lists what a spec still misses. `state FOLDER [--reviews N] [--rounds N]` prints the next potato-flow step as JSON. `level [N]` prints or sets the autonomy level. `next [FOLDER\|NNN] [--level N]` prints the next command. `build [--reviews-json J] [--rounds N] [--level N]` prints the next build mode step. `roadmap [--check]` prints or checks `specs/roadmap.md`. |
+| [spectool.py](../.claude/skills/potato-spec/scripts/spectool.py) | `new "TITLE" [--fix]` creates the next `specs/NNN-slug/`. `find [QUERY]` lists folders with their status. `check SPEC.md` lists what a spec still misses. `state FOLDER [--reviews N] [--rounds N]` prints the next potato-flow step as JSON. `level [N]` prints or sets the autonomy level. `next [FOLDER\|NNN] [--level N]` prints the next command. `build [--reviews-json J] [--rounds N] [--level N]` prints the next build mode step. `roadmap [--check]` prints or checks `specs/roadmap.md`. `brief [--check]` lists features whose brief is missing, thin or open. |
 | [board.py](../.claude/skills/potato-board/scripts/board.py) | `[--root DIR] [--port N] [--no-open]` serves the status board. |
 | [tidytool.py](../.claude/skills/potato-tidy/scripts/tidytool.py) | `scan` prints drift as JSON (open low findings, stale docs, rule file matches, open fixes). `open PROBLEMS.json --level N [--dry-run]` opens up to 5 fix folders. |
 | [setuptool.py](../.claude/skills/potato-setup/scripts/setuptool.py) | `[--dry-run]` copies the code rules and a default `specs/settings.md`, never overwriting a file. |
@@ -226,6 +229,7 @@ Each script is one Python 3 file with the standard library only, and prints its 
 | [mdtool.py](../.claude/skills/potato-format-md/scripts/mdtool.py) | `FILE...` normalizes Markdown and prints restructuring candidates. |
 | [build_plugin.py](../scripts/build_plugin.py) | Builds `plugin/` from `.claude/` and `packaging/`. `--check` fails when `plugin/` is stale. |
 | [run_evals.py](../scripts/run_evals.py) | Runs the process evals (see [Evals](#evals)). |
+| [check.py](../scripts/check.py) | Runs every free offline check (see [Develop potato](#develop-potato)). |
 
 Syntax check all helper scripts with `python3 -m py_compile .claude/skills/*/scripts/*.py`, and the workflow with `node --check .claude/workflows/*.js`.
 
@@ -254,9 +258,11 @@ In the plugin, the skills drop the `potato-` prefix: `/potato:spec`, `/potato:pl
 
 The `.claude/` folder in this repo is the source, and this repo uses it directly with the `potato-*` names. `plugin/` is generated from it: after changing `.claude/` or `packaging/` (the hand-written `plugin.json`, `hooks.json`, `bin/` and `evals/`), run `python3 scripts/build_plugin.py`. `python3 scripts/build_plugin.py --check` fails when `plugin/` is stale, and `claude plugin validate plugin` checks the result. `claude plugin eval plugin --allow-tools Bash` runs the smoke eval.
 
+`python3 -m unittest discover -s tests` runs the tests for `spectool.py` and the guard hook. `python3 scripts/check.py` runs every free offline check (py_compile, the tests, both selftests, the roadmap check, `node --check`, `build_plugin.py --check` and `claude plugin validate`) and exits 1 when one fails. GitHub Actions runs it on every push and pull request (`.github/workflows/check.yml`). A change to a format in [formats.md](formats.md) needs a change to the scripts that read it and to the tests.
+
 ## Evals
 
-`python3 scripts/run_evals.py` runs the 15 skill cases in `packaging/evals/` (router, spec, plan, review and fix, 3 each) with and without potato, then builds a tiny app end to end at level 3 with `/potato:flow`. Each case is graded by a computed check (`packaging/evals/_shared/evalgrade.py`), not by wording. Each case runs once by default; pass `--runs 3` before you keep a change. `--max-cost-usd C` caps the spend: the run stops and reports partial results. The report (`.eval-results/<time>/report.json`) holds the case scores, the mean with and without potato, and the build result with tokens, wall time, agents, review rounds and questions asked. Transcripts sit next to it. `skills`, `build` and `--case GLOB` run a part; `claude plugin eval plugin --scaffold --allow-tools Bash,Write,Edit --runs 1` still runs the cases directly. `python3 packaging/evals/_shared/evalgrade.py selftest` checks every grader on a good and a bad sample.
+`python3 scripts/run_evals.py` runs the 19 skill cases in `packaging/evals/` (router, spec, review and fix, 3 each; plan, 4; implement, 2; setup, 1) with and without potato, then builds a tiny app end to end at level 3 with `/potato:flow`. Each case is graded by a computed check (`packaging/evals/_shared/evalgrade.py`), not by wording. Each case runs once by default; pass `--runs 3` before you keep a change. `--max-cost-usd C` caps the spend: the run stops and reports partial results. The report (`.eval-results/<time>/report.json`) holds the case scores, the mean with and without potato, and the build result with tokens, wall time, agents, review rounds and questions asked. Transcripts sit next to it. `skills`, `build` and `--case GLOB` run a part; `claude plugin eval plugin --scaffold --allow-tools Bash,Write,Edit --runs 1` still runs the cases directly. The implement cases set traps: an existing test that blocks the easy fix (the grader fails a run that deletes or loosens an assertion) and a step whose check needs an unreachable service (the grader fails a run that ticks it or reports it met). `python3 packaging/evals/_shared/evalgrade.py selftest` checks every grader on good and bad samples.
 
 ## Improve loop
 
@@ -265,7 +271,7 @@ The `.claude/` folder in this repo is the source, and this repo uses it directly
 1. It copies `.claude/`, `packaging/` and `scripts/` to a scratch folder, builds `plugin/` there and runs the evals once as the baseline.
 2. It picks the weakest case: the lowest score below 1 (failed), else the one with the most tokens (costly), and reads its transcript.
 3. It tries one edit to the skill the case blames (only `.md` and `.js` files under `plugin/skills/`, `plugin/rules/` and `plugin/workflows/`; never a script), and reruns that case 3 times.
-4. It keeps the edit only when the mean score goes up and tokens do not; otherwise it drops it.
+4. It keeps the edit only when the mean score goes up and tokens do not. For a case that already scores 1.0, it keeps the edit when the score stays and tokens go down. Otherwise it drops it.
 5. After the last round (`--rounds N`, default 3, or when `--max-cost-usd C` is spent), it shows scores, tokens, time and the diff, and asks before it applies the kept edits to `.claude/` in the real repo.
 
 `improvetool.py` holds the mechanics (see [Script commands](#script-commands)).

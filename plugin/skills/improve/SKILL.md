@@ -1,6 +1,6 @@
 ---
 name: improve
-description: Improve the potato skills with the process evals. Runs the evals in a scratch copy, reads the transcript of the weakest case (failed first, else the costliest by tokens), tries one skill edit per round, reruns that case 3 times and keeps the edit only when the score goes up and tokens do not. Reports scores, tokens, time and the diff, then asks before applying. Use when the maintainer wants to improve, self-improve or tune the potato skills from eval results.
+description: Improve the potato skills with the process evals. Runs the evals in a scratch copy, reads the transcript of the weakest case (failed first, else the costliest by tokens), tries one skill edit per round, reruns that case 3 times and keeps the edit only when the score goes up and tokens do not (for a case that already passes: score not lower, tokens lower). Reports scores, tokens, time and the diff, then asks before applying. Use when the maintainer wants to improve, self-improve or tune the potato skills from eval results.
 argument-hint: [--rounds N] [--max-cost-usd C] [--case GLOB]
 allowed-tools: Bash, Read, Edit, Glob, Grep, AskUserQuestion
 ---
