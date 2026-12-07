@@ -3,29 +3,67 @@
 # review: make a git repo whose main branch has only the specs, and a feature branch with the code.
 # fix: keep a copy of the original project in .eval/orig/ for the fix grader.
 set -euo pipefail
+
 EVALS="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-FIXTURE="$EVALS/_fixtures/$1"
-[ -d "$FIXTURE" ] || { echo "scaffold: no fixture $1" >&2; exit 1; }
-cp -r "$FIXTURE/." .
-mkdir -p .eval
-cp "$EVALS/_shared/evalgrade.py" .eval/
-for tool in "$EVALS/../skills/spec/scripts/spectool.py" "$EVALS/../../.claude/skills/potato-spec/scripts/spectool.py"; do
-  if [ -f "$tool" ]; then cp "$tool" .eval/; break; fi
-done
-case "${2:-}" in
-  review)
-    git() { command git -c user.name=eval -c user.email=eval@example.invalid -c init.defaultBranch=main "$@"; }
-    git init -q
-    echo ".eval/" >> .git/info/exclude
-    git add CLAUDE.md specs
-    git reset -q -- 'specs/*/plan.md'
-    git commit -qm "chore: spec"
-    git checkout -qb feat/001
-    git add -A
-    git commit -qm "feat: implement"
-    ;;
-  fix)
-    mkdir -p .eval/orig
-    tar --exclude=./.eval -cf - . | tar -xf - -C .eval/orig
-    ;;
-esac
+readonly EVALS
+# spectool sits in the built plugin, or in .claude/ when run from the source tree.
+readonly SPECTOOLS=(
+  "${EVALS}/../skills/spec/scripts/spectool.py"
+  "${EVALS}/../../.claude/skills/potato-spec/scripts/spectool.py"
+)
+
+# Git with a fixed author and default branch, so commits work without user config.
+git() {
+  command git -c user.name=eval -c user.email=eval@example.invalid -c init.defaultBranch=main "$@"
+}
+
+# Copy the grader and the first spectool found into .eval/.
+copy_tools() {
+  mkdir -p .eval
+  cp "${EVALS}/_shared/evalgrade.py" .eval/
+  local tool
+  for tool in "${SPECTOOLS[@]}"; do
+    if [[ -f "${tool}" ]]; then
+      cp "${tool}" .eval/
+      return 0
+    fi
+  done
+}
+
+# Commit the specs on main, then the code on feat/001, so the review sees the code as the diff.
+seed_review() {
+  git init -q
+  echo ".eval/" >> .git/info/exclude
+  git add CLAUDE.md specs
+  git reset -q -- 'specs/*/plan.md'
+  git commit -qm "chore: spec"
+  git checkout -qb feat/001
+  git add -A
+  git commit -qm "feat: implement"
+}
+
+# Keep a copy of the project before the agent runs, for graders that compare.
+seed_fix() {
+  mkdir -p .eval/orig
+  tar --exclude=./.eval -cf - . | tar -xf - -C .eval/orig
+}
+
+main() {
+  if (( $# < 1 )); then
+    echo "usage: scaffold.sh FIXTURE [review|fix]" >&2
+    exit 2
+  fi
+  local fixture="${EVALS}/_fixtures/$1"
+  if [[ ! -d "${fixture}" ]]; then
+    echo "scaffold: no fixture $1" >&2
+    exit 1
+  fi
+  cp -r "${fixture}/." .
+  copy_tools
+  case "${2:-}" in
+    review) seed_review ;;
+    fix) seed_fix ;;
+  esac
+}
+
+main "$@"

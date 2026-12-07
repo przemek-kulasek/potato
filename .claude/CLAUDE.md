@@ -25,7 +25,7 @@ A toolset for agentic development, built as Claude Code skills. It targets AI-fo
 - Rebuild the plugin after changing `.claude/` or `packaging/`: `python3 scripts/build_plugin.py`; `--check` exits 1 when `plugin/` is stale.
 - Validate the plugin: `claude plugin validate plugin` (and `claude plugin validate .` for the marketplace).
 - Each script's usage is in its module docstring. Most print it when run with no arguments; `setuptool.py` and `board.py` act at once (setup copies files, the board starts a server), so read their docstring instead.
-- Run the tests (spectool, guard hook, potato-flow loop with stubbed agents in Node): `python3 -m unittest discover -s tests`. A change to a parsed format (see `docs/formats.md`) needs a test.
+- Run the tests (spectool, tidytool, guard hook, eval scaffold, code rules, potato-flow loop with stubbed agents in Node): `python3 -m unittest discover -s tests`. A change to a parsed format (see `docs/formats.md`) needs a test.
 - Run every free check before a commit: `python3 scripts/check.py` (CI runs it too). Try skills against sample files in a scratch directory, not in this repo.
 - New eval case: scaffold it into an empty scratch folder and run its grader with no agent run first; it must print FAIL, not ERROR, and a known cheat must FAIL too (a set-based check once let a duplicate assertion line hide a deleted test).
 - Test a skill end to end with `claude -p "/<skill> <args>" --allowedTools ...` in a scratch repo; the copied `.claude/settings.json` allow rules are ignored in an untrusted folder.

@@ -128,7 +128,7 @@ Rerun in this session: `evalgrade.py selftest` -> `10 of 10 graders correct`, ex
 | # | Severity | Where | Req | Finding |
 |---|---|---|---|---|
 | F1 | low | `packaging/evals/_fixtures/review-3/.eval/expect.txt:26` | R6 | One review-3 keyword is the 2-character string `r3`, so any finding row that cites R3 for any reason passes the grader, not only one that names the missing overdraft check. Use longer keywords (for example `overdraft`, `greater than balance`) and drop `r3`. |
-| F2 | low | `packaging/evals/_shared/scaffold.sh:8` | - | `rules/shell.md`: "Use `[[ ... ]]` for tests ... not `[`"; lines 8 and 13 use `[ -d ... ]` and `[ -f ... ]`. |
-| F3 | low | `packaging/evals/_shared/scaffold.sh:5` | - | `rules/shell.md`: "Put the logic in functions and a `main` function, and end the file with `main "$@"`"; the script runs top-level code. |
-| F4 | low | `packaging/evals/_shared/scaffold.sh:6` | - | `rules/shell.md`: "Declare constants at the top as `readonly`"; `EVALS` and `FIXTURE` are not readonly. |
+| F2 | low | `packaging/evals/_shared/scaffold.sh:8` | - | `rules/shell.md`: "Use `[[ ... ]]` for tests ... not `[`"; lines 8 and 13 use `[ -d ... ]` and `[ -f ... ]`. Fixed in specs/024. |
+| F3 | low | `packaging/evals/_shared/scaffold.sh:5` | - | `rules/shell.md`: "Put the logic in functions and a `main` function, and end the file with `main "$@"`"; the script runs top-level code. Fixed in specs/024. |
+| F4 | low | `packaging/evals/_shared/scaffold.sh:6` | - | `rules/shell.md`: "Declare constants at the top as `readonly`"; `EVALS` and `FIXTURE` are not readonly. Fixed in specs/024. |
 | F5 | low | `scripts/run_evals.py:88` | - | `rules/python.md`: "Add type hints to every public function signature"; `cap` and `case` in `run_skills` and `cap` in `run_build` (line 152) have no hints. |
