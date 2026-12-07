@@ -30,7 +30,7 @@ The first line that starts with `Status:` holds the state as its first word: `Dr
 
 ## plan.md
 
-- Steps, under `## Steps`: `- [ ] **Sn**: <what> · covers Rn · check: <command>`. A ticked step is `- [x]`. Steps added by review read `**Sn** (review Fn)`, by evaluate `**Sn** (eval En)`.
+- Steps, under `## Steps`: `- [ ] **Sn**: <what> · covers Rn · check: <command>`. A ticked step is `- [x]`. Steps added by review read `**Sn** (review Fn)`, by evaluate `**Sn** (eval En)`. A step may go on over indented lines (sub-bullets, blank lines between them); scripts read the tick and the `**Sn**` from the first line only.
 - Progress, under `## Progress`: `<YYYY-MM-DD HH:MM> Sn: done, <check> passed`.
 - Outcome, under `## Outcome`: `Not started.` until implement fills it. Then a table whose rows start with the requirement id and end with the result: `| R1 | <evidence> | pass |`. A row counts as met when its last cell starts with `pass` or `met`.
 
