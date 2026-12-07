@@ -5,7 +5,8 @@
   },
   "permissions": {
     "allow": [
-      "Bash(python3 .claude/skills/potato-spec/scripts/spectool.py *)"
+      "Bash(python3 .claude/skills/potato-spec/scripts/spectool.py *)",
+      "Bash(python3 .claude/skills/potato-tidy/scripts/tidytool.py *)"
     ]
   },
   "hooks": {
@@ -33,5 +34,6 @@
         ]
       }
     ]
-  }
+  },
+  "outputStyle": "potato"
 }

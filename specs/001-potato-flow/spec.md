@@ -1,6 +1,6 @@
 # potato-flow
 
-Status: Approved · Created: 2026-11-29 · Approved: 2026-11-29
+Status: Done · Created: 2026-11-29 · Approved: 2026-11-29 · Done: 2026-12-05
 
 ## Why
 

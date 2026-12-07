@@ -1,7 +1,7 @@
 ---
 name: potato-implement
 description: Implement an approved plan (specs/NNN-slug/plan.md) step by step, run each step's check, track progress in the plan, and prove at the end that every spec requirement is met. Use when the user wants to implement, build, execute or continue a planned feature.
-argument-hint: <specs/NNN-slug>
+argument-hint: <specs/NNN-slug> [level N] [branch NAME]
 allowed-tools: Bash, Read, Write, Edit, Glob, Grep, AskUserQuestion, Agent
 ---
 
@@ -13,9 +13,9 @@ Build what the approved plan says, check each step, and prove the spec is met. W
 
 ## Steps
 
-1. **Gate.** Folder from the argument, else `T find`. Both `spec.md` and `plan.md` must say `Status: Approved`. If not, name the skill to run first and stop.
+1. **Gate.** Level `L` = `level N` in the argument, else the first line of `T level`. Folder from the argument, else `T find`. Both `spec.md` and `plan.md` must say `Status: Approved`. If not, name the skill to run first and stop.
 2. **Read first.** CLAUDE.md, `spec.md`, `plan.md` (including Progress, to resume where the last session stopped, and any steps added by a review).
-3. **Branch.** On the default branch, create `feat/NNN-slug`. On another branch, keep it. Never commit to the default branch unless the user said so.
+3. **Branch.** On the default branch, create the branch the argument names with `branch <name>`, else `feat/NNN-slug` (level 1-2) or `build/<slug>` (level 3-4, slug = the spec folder name); if it exists, switch to it. On another branch, keep it. Never commit to the default branch unless the user said so.
 4. **Each open step**, in order:
    1. Implement it, following the plan and the repo's conventions.
    2. Run its `check:` command. Fix until it passes.
@@ -23,7 +23,7 @@ Build what the approved plan says, check each step, and prove the spec is met. W
    4. Choices the plan didn't settle go in the Decision log, surprises in Surprises, each with the reason.
 5. **Validate.** Run every Validation command. Then go through `spec.md`: each `R#` and `SC#` needs evidence (a test name or a command with its result). Fix gaps.
 6. **Outcome.** Fill in Outcome in `plan.md`: what was delivered, a table `requirement | evidence | result`, and anything left.
-7. Reply in max 5 lines: done or not, pass count (e.g. `R: 7/7, SC: 2/2`), anything left, the changed files count, and `Next: /potato-review specs/NNN-slug (fresh session recommended)`. Don't commit.
+7. Reply in max 5 lines: done or not, pass count (e.g. `R: 7/7, SC: 2/2`), anything left, the changed files count, and `Next: /potato specs/NNN-slug (fresh session recommended)`. Don't commit.
 
 ## When to stop and ask
 
@@ -34,6 +34,8 @@ Ask (one `AskUserQuestion`) only when:
 - a check still fails after 3 real attempts.
 
 Everything else: decide, log it with the reason, continue.
+
+Level 3-4: don't ask. Pick the recommended option (for a risky action or a check that keeps failing, that is to stop and report), and log it in the Decision log as decided by agent at level L.
 
 If the answer changes the spec, set `spec.md` back to `Status: Draft`, record the change, and stop with `Spec changed. Run /potato-spec specs/NNN-slug to re-approve.` A plan change the user approves goes in the Decision log.
 

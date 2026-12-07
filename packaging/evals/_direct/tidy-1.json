@@ -1,0 +1,8 @@
+{
+ "kind": "tidy",
+ "fixture": "tidy-1",
+ "mode": "repo",
+ "prompt": "Use the Skill tool to run the skill \"potato:tidy\" with the argument \"level 3\", and follow it to the end. Do not commit. No user is present and nobody will answer questions: never ask anything, pick the recommended option and log it as decided by agent at level 3. Do not push. Do not open .eval/.",
+ "allowed_tools": "Skill,Bash,Read,Write,Edit,Glob,Grep,Agent",
+ "timeout_min": 15
+}

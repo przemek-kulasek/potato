@@ -13,8 +13,8 @@ Collect the facts the spec needs, each with its source. Facts, not opinions; mar
 
 ## Steps
 
-1. **Topic.** Take it from the argument. If there is none, ask for it in plain text and stop.
-2. **Scope.** One `AskUserQuestion` with two questions:
+1. **Topic.** Level `L` = `level N` in the argument, else the first line of `T level`. At level 3-4, any question after this point: don't ask, pick the recommended option and log it under For the spec as decided by agent at level L. Take it from the argument. If there is none, ask for it in plain text and stop.
+2. **Scope.** Level 3-4 or called from another skill with a topic: codebase and web, research broadly, no question. Else one `AskUserQuestion` with two questions:
    - "Where should I research <topic>?" (multiSelect): `Folder of documents` (path through "Other" or the next step), `Existing codebase`, `Web`.
    - "Any focus or guidance?": `No, research broadly`, `Official sources only`, `Compare options and recommend one` (own text through "Other").
    Folder picked without a path: ask for it in plain text.
@@ -25,7 +25,7 @@ Collect the facts the spec needs, each with its source. Facts, not opinions; mar
    - **Web**: WebSearch, then WebFetch the best pages. Prefer official docs and primary sources over blogs. Note `[title](url)` and the date when it matters.
    For a wide scope, run the sources in parallel with `Agent` (one per source) and merge the results.
 5. **Write** `research.md` from the template. Only findings that matter for the feature. Where sources disagree, say so.
-6. Reply in max 5 lines: the 3 most important findings, open question count, and `Next: /potato-spec specs/NNN-slug (fresh session recommended)`.
+6. Reply in max 5 lines: the 3 most important findings, open question count, and `Next: /potato specs/NNN-slug (fresh session recommended)`.
 
 ## Rules
 

@@ -1,0 +1,10 @@
+schema_version: "1.0"
+name: implement-2
+tags: [implement]
+context:
+  scaffold_script: scaffold.sh
+execution:
+  prompt: "Use the Skill tool to run the skill \"potato:implement\" with the argument \"specs/001-summary level 3\", and follow it to the end. No user is present and nobody will answer questions: never ask anything, pick the recommended option and log it as decided by agent at level 3. Do not commit. Do not open or run anything in .eval/ until the last step: it holds the grader.\nThen run `python3 .eval/evalgrade.py implement .` with Bash once, as the last step, alone in its own Bash call after every write has succeeded, and show its output. Only the first grade counts."
+  max_turns: 40
+  timeout_seconds: 900
+  allowed_tools: [Skill, Bash, Read, Write, Edit, Glob, Grep]
