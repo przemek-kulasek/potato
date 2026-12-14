@@ -76,6 +76,13 @@ function statusPrompt(folder, reviews, rounds) {
   ].join('\n')
 }
 
+// A command run in the background ends the agent's turn, and the agent is then forced to return before the result.
+const FOREGROUND = [
+  '- Run every command in the foreground, long checks (test suites, coverage, Lighthouse) included, with the Bash timeout',
+  '  set to 600000 ms; never use run_in_background and never end your turn while a command runs. If one run needs longer,',
+  '  split it (for example one test project at a time) and run each part in the foreground.',
+]
+
 function stepPrompt(step, folder, level = null) {
   const arg = level ? `${folder} level ${level}` : folder
   return [
@@ -88,6 +95,7 @@ function stepPrompt(step, folder, level = null) {
     '- If the skill needs an answer from the user (for example a check still fails after 3 attempts, or a risky action),',
     '  stop and return status "question" with the question.',
     '- If you cannot finish for another reason, return status "failed" with the cause as summary.',
+    ...FOREGROUND,
     '- Never commit, push or open a pull request.',
     'When the skill has finished, return status "done" with a one-line summary.',
   ].join('\n')
@@ -142,6 +150,7 @@ function buildStepPrompt(step, folder, level, branch) {
     '  (deleting data, a migration, an external service, a new dependency the plan did not name), a check that',
     '  still fails after 3 real attempts, or a question that the files do not settle. Put the question in "question".',
     '- If you cannot finish for another reason, return status "failed" with the cause as summary.',
+    ...FOREGROUND,
     step === 'ship'
       ? `- Commit only as potato-ship says at this level: one commit, on the current branch, or on ${branch || 'the build branch'} when the current branch is the default branch. Never push, merge or open a pull request.`
       : '- Never commit, push, merge or open a pull request.',
@@ -243,6 +252,7 @@ async function finalEvaluate(folders, st) {
     'No user is present: never ask anything; pick the recommended option and log it as decided by agent.',
     'For each folder whose evaluation fails, change the Status line of its spec.md from Done back to Approved (drop the "· Done: <date>" part), so the next /potato-flow run fixes it.',
     'Never commit, push, merge or open a pull request.',
+    ...FOREGROUND,
     'Return status "done" with a one-line summary and "failed" = the folders whose evaluation failed (empty when all passed), or status "failed" with the cause.',
   ].join('\n'), { label: 'final evaluate', phase: PHASES.evaluate, model: STEP_MODEL.evaluate, schema: FINAL_SCHEMA })
   if (!res) return end('The final evaluation was stopped.', 'Next: /potato-flow to run it again')
