@@ -16,10 +16,11 @@ LN = "specs/002-lines-flag"
 BRANCH = "build/word-count"
 
 
-def status(action="run", folder="", step="", evaluated=None, done=0, left=2, message="", next_line=""):
+def status(action="run", folder="", step="", evaluated=None, done=0, left=2, message="", next_line="",
+           unevaluated=None):
     return {"action": action, "folder": folder, "step": step, "message": message, "next": next_line,
             "findings": [], "level": 3, "hash": f"{folder}-{step}-{action}", "done": done, "left": left,
-            "agent_decisions": 0, "branch": BRANCH, "evaluated": evaluated or []}
+            "agent_decisions": 0, "branch": BRANCH, "evaluated": evaluated or [], "unevaluated": unevaluated or []}
 
 
 FINISHED = status("stop", done=2, left=0, message="Build finished: 2 of 2 features done.", next_line="Next: push")
@@ -68,6 +69,16 @@ class BuildModeTest(unittest.TestCase):
         final = self.call(out, "final evaluate")["prompt"]
         self.assertIn(LN, final)
         self.assertNotIn(SK, final)
+
+    def test_final_evaluation_covers_features_an_earlier_run_shipped_without_evaluating(self):
+        out = self.run_flow([status(folder=LN, step="ship", done=1, left=1, unevaluated=[SK]),
+                             {**FINISHED, "unevaluated": [SK]}])
+        final = self.call(out, "final evaluate")["prompt"]
+        self.assertIn(f"{SK}, {LN}", final)
+
+    def test_finished_build_still_evaluates_earlier_unevaluated_features(self):
+        out = self.run_flow([{**FINISHED, "unevaluated": [SK, LN]}])
+        self.assertIn(f"{SK}, {LN}", self.call(out, "final evaluate")["prompt"])
 
     def test_no_final_evaluation_when_everything_was_evaluated(self):
         out = self.run_flow([status(folder=SK, step="evaluate"), status(folder=SK, step="ship"), FINISHED])

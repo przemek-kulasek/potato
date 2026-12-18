@@ -27,7 +27,10 @@ Usage (stdlib only):
                                          "run" (folder, step = spec/plan/implement/review/evaluate/ship) or
                                          "stop" (message, next, findings), plus level, hash, done, left,
                                          agent_decisions, branch (build/<slug of the roadmap title>) and
-                                         evaluated (feature folders whose plan.md has Result: Pass);
+                                         evaluated (feature folders whose plan.md has Result: Pass) and
+                                         unevaluated (Done features without a passing evaluation that a
+                                         commit on this branch, not on the default branch, names with
+                                         `Refs: specs/NNN-slug`);
                                          stops first when `brief --check` finds problems; the walking
                                          skeleton (feature 1 titled "Walking skeleton ...") is evaluated
                                          before it ships; J = {"specs/NNN-slug": {"review": N, "evaluate": N}}
@@ -79,6 +82,7 @@ LEVEL_RE = re.compile(r"^Level:\s*(\S+)", re.M)
 ANSWER_RE = re.compile(r"^\s*[-*]\s+(.+?):(?:\s+(.*))?$")
 OPEN_ANSWER_RE = re.compile(r"^(tbd|unknown|\?+)?\.?$|\[NEEDS CLARIFICATION", re.I)
 MIN_ANSWERS = 3
+REFS_RE = re.compile(r"^Refs:\s*(specs/[\w.-]+)", re.M)
 SKELETON_RE = re.compile(r"^walking skeleton\b", re.I)
 DEFAULT_LEVEL = 2
 LEVELS = {1: "Guided", 2: "Balanced", 3: "Auto", 4: "Full"}
@@ -475,6 +479,42 @@ def git_dirty(root: str) -> list[str]:
     return [p for p in paths if not p.startswith("specs/")]
 
 
+def default_branch(root: str) -> str | None:
+    """The default branch: origin's HEAD, else a local main or master; None when there is none."""
+    def git(*args: str) -> subprocess.CompletedProcess | None:
+        try:
+            return subprocess.run(["git", "-C", root, *args], capture_output=True, text=True, timeout=30)
+        except (OSError, subprocess.SubprocessError):
+            return None
+    head = git("symbolic-ref", "--quiet", "--short", "refs/remotes/origin/HEAD")
+    if head and head.returncode == 0 and head.stdout.strip():
+        return head.stdout.strip()
+    for name in ("main", "master"):
+        found = git("rev-parse", "--verify", "--quiet", f"refs/heads/{name}")
+        if found and found.returncode == 0:
+            return name
+    return None
+
+
+def branch_refs(root: str) -> set[str]:
+    """Folders named by a `Refs: specs/...` line in the commits on HEAD that are not on the default branch.
+
+    Empty when git cannot tell (no default branch, no commits, git missing): the build then only evaluates what it
+    shipped in the current run.
+    """
+    base = default_branch(root)
+    if not base:
+        return set()
+    try:
+        out = subprocess.run(["git", "-C", root, "log", "--format=%B", f"{base}..HEAD"],
+                             capture_output=True, text=True, timeout=30)
+    except (OSError, subprocess.SubprocessError):
+        return set()
+    if out.returncode != 0:
+        return set()
+    return {os.path.normpath(ref) for ref in REFS_RE.findall(out.stdout)}
+
+
 def count_agent_decisions(root: str, features: list[dict]) -> int:
     """Lines that log a decision made by the agent in the roadmap and the features' spec and plan files."""
     paths = [os.path.join(root, "specs", "roadmap.md")]
@@ -510,7 +550,7 @@ def brief_problems(path: str) -> list[str]:
             answers.append((line.strip(), (m.group(2) or "").strip()))
     problems = [f"open answer: {line}" for line, answer in answers if OPEN_ANSWER_RE.search(answer)]
     if len(answers) < MIN_ANSWERS:
-        problems.insert(0, f"thin ({len(answers)} answers, needs {MIN_ANSWERS})")
+        problems.insert(0, f"thin ({len(answers)} answers, needs {MIN_ANSWERS}; an answer is a bullet written as `- Topic: answer`)")
     return problems
 
 
@@ -593,7 +633,8 @@ def build(root: str, runs_json: str, rounds: int, level: int | None) -> dict:
     """Next build mode step over the roadmap, as a dict."""
     level = level if level is not None else read_level(root)
     out = {"action": "stop", "folder": "", "step": "", "message": "", "next": "", "findings": [],
-           "level": level, "hash": "", "done": 0, "left": 0, "agent_decisions": 0, "branch": "", "evaluated": []}
+           "level": level, "hash": "", "done": 0, "left": 0, "agent_decisions": 0, "branch": "", "evaluated": [],
+           "unevaluated": []}
 
     def stop(message, next_line, findings=None):
         out.update(message=message, next=next_line, findings=findings or [])
@@ -621,10 +662,16 @@ def build(root: str, runs_json: str, rounds: int, level: int | None) -> dict:
         return stop("Invalid --reviews-json: expected an object {folder: runs}.", "Next: rerun /potato-flow")
     features = sorted(data["features"], key=lambda feature: feature["n"])
     done = {feature["n"] for feature in features if feature["state"] == "done"}
+    evaluated = [os.path.normpath(feature["folder"]) for feature in features
+                 if evaluation(os.path.join(root, feature["folder"], "plan.md")) == "Pass"]
+    # Shipped on this build branch by an earlier run (stopped by a limit or by hand) and never evaluated.
+    refs = branch_refs(root) if done else set()
+    unevaluated = [os.path.normpath(feature["folder"]) for feature in features
+                   if feature["n"] in done and os.path.normpath(feature["folder"]) in refs
+                   and os.path.normpath(feature["folder"]) not in evaluated]
     out.update(done=len(done), left=len(features) - len(done),
                agent_decisions=count_agent_decisions(root, features),
-               evaluated=[os.path.normpath(feature["folder"]) for feature in features
-                          if evaluation(os.path.join(root, feature["folder"], "plan.md")) == "Pass"])
+               evaluated=evaluated, unevaluated=unevaluated)
     left = [feature for feature in features if feature["n"] not in done]
     if not left:
         return stop(f"Build finished: {len(done)} of {len(features)} features done.",

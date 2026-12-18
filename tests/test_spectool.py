@@ -221,7 +221,7 @@ class BriefTest(Repo):
 
     def test_thin_brief(self):
         self.write("specs/002-lines-flag/brief.md", brief(2))
-        self.assertEqual(self.problems(), ["specs/002-lines-flag/brief.md: thin (2 answers, needs 3)"])
+        self.assertEqual(self.problems(), ["specs/002-lines-flag/brief.md: thin (2 answers, needs 3; an answer is a bullet written as `- Topic: answer`)"])
         self.assertEqual(self.run_tool("brief", "--check").returncode, 1)
 
     def test_open_answers(self):
@@ -363,7 +363,7 @@ class BuildTest(Repo):
         self.write(f"{self.LN}/brief.md", brief(2))
         st = self.build()
         self.assertEqual((st["action"], st["message"]), ("stop", "Thin briefs: answer them first."))
-        self.assertEqual(st["findings"], [f"{self.LN}/brief.md: thin (2 answers, needs 3)"])
+        self.assertEqual(st["findings"], [f"{self.LN}/brief.md: thin (2 answers, needs 3; an answer is a bullet written as `- Topic: answer`)"])
 
     def test_dirty_tree_stops_before_spec(self):
         self.write("app.py", "x = 1\n")
@@ -423,6 +423,34 @@ class BuildTest(Repo):
     def test_evaluated_is_empty_without_evaluations(self):
         self.feature(self.SK, spec(), plan(tail=REVIEW_PASS))
         self.assertEqual(self.build()["evaluated"], [])
+
+    def commit(self, message):
+        subprocess.run(["git", "-C", self.dir, "-c", "user.name=t", "-c", "user.email=t@example.com",
+                        "commit", "-q", "--allow-empty", "-m", message], check=True)
+
+    def test_unevaluated_lists_done_features_shipped_on_this_branch_without_a_passing_evaluation(self):
+        self.commit("chore: start")
+        subprocess.run(["git", "-C", self.dir, "branch", "-M", "main"], check=True)
+        subprocess.run(["git", "-C", self.dir, "switch", "-q", "-c", "build/word-count"], check=True)
+        self.feature(self.SK, spec("Done"), plan(tail=REVIEW_PASS + "\n" + EVAL_PASS))
+        self.feature(self.LN, spec("Done"), plan(tail=REVIEW_PASS))
+        self.commit(f"feat: skeleton\n\nRefs: {self.SK}")
+        self.commit(f"feat: lines flag\n\nRefs: {self.LN}")
+        st = self.build()
+        self.assertEqual((st["evaluated"], st["unevaluated"]), ([self.SK], [self.LN]))
+
+    def test_unevaluated_leaves_out_features_not_shipped_on_this_branch(self):
+        self.feature(self.SK, spec("Done"), plan(tail=REVIEW_PASS))
+        self.commit(f"feat: skeleton\n\nRefs: {self.SK}")
+        subprocess.run(["git", "-C", self.dir, "branch", "-M", "main"], check=True)
+        subprocess.run(["git", "-C", self.dir, "switch", "-q", "-c", "build/word-count"], check=True)
+        self.assertEqual(self.build()["unevaluated"], [])
+
+    def test_unevaluated_is_empty_without_a_default_branch(self):
+        self.feature(self.SK, spec("Done"), plan(tail=REVIEW_PASS))
+        self.commit(f"feat: skeleton\n\nRefs: {self.SK}")
+        subprocess.run(["git", "-C", self.dir, "branch", "-M", "build/word-count"], check=True)
+        self.assertEqual(self.build()["unevaluated"], [])
 
     def test_counts_agent_decisions(self):
         self.feature(self.SK, spec().replace("## Decisions\n\nNone.", "## Decisions\n\n- x: y (decided by agent at level 3)"))

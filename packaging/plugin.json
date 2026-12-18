@@ -1,6 +1,6 @@
 {
   "name": "potato",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "Spec-driven agentic development: idea, architecture, spec, plan, implement, review and ship, each step in a Markdown file under specs/, with a router (/potato), autonomy levels and a hands-off build workflow.",
   "author": {
     "name": "Przemyslaw Kulasek"

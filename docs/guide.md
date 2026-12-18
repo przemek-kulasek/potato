@@ -61,7 +61,7 @@ Build features in small, reviewable steps. Each step writes a Markdown file into
 | 8 | `/potato-review` | Rechecks the work against the spec, finds bugs, and runs `/security-review` when the diff touches auth, input, secrets or dependencies. | Review in `plan.md` |
 | 9 | `/potato-ship` | Marks the work done, saves lessons to CLAUDE.md, commits, pushes and opens a PR. | Commit, PR |
 
-Research is optional. The idea and architect steps run only for a new app or an epic; a single feature starts at the spec. Bugs take the short path through `/potato-fix` (see [Bugs and small changes](#bugs-and-small-changes)). `/potato-evaluate` runs once at the end of a build for every feature it shipped (see [Helpers](#helpers)). `/potato-flow` runs steps 7 and 8, or the whole roadmap, as a workflow.
+Research is optional. The idea and architect steps run only for a new app or an epic; a single feature starts at the spec. Bugs take the short path through `/potato-fix` (see [Bugs and small changes](#bugs-and-small-changes)). `/potato-evaluate` runs once at the end of a build for every feature it shipped, and for any feature an earlier, stopped run shipped on the same branch without evaluating (see [Helpers](#helpers)). `/potato-flow` runs steps 7 and 8, or the whole roadmap, as a workflow.
 
 ## One command: /potato
 
@@ -203,7 +203,7 @@ The exact markers the scripts parse, and which skills write them, are in [format
 |---|---|
 | `/potato-board` | Opens a local status board (stdlib Python server on 127.0.0.1, one HTML page, works offline): one card per roadmap feature, spec folder and fix in columns Backlog, Spec, Plan, Building, Review, Done and Bugs, with review verdict, open findings and agent decisions. Click a card to read its files. Updates every 2 seconds while potato works. The level slider sets `specs/settings.md`, the only file it writes. |
 | `/potato-commit` | Writes a Conventional Commits message for your changes and commits after you approve. No AI co-author. |
-| `/potato-evaluate` | Starts the app and checks each acceptance scenario of a reviewed feature like a user (browser tool when configured, else curl, the CLI or tests). Failures become plan steps. Build mode runs it for the walking skeleton before it ships, and once at the end for the rest, leaving out any feature whose plan already records `Result: Pass`. |
+| `/potato-evaluate` | Starts the app and checks each acceptance scenario of a reviewed feature like a user (browser tool when configured, else curl, the CLI or tests). Failures become plan steps. Build mode runs it for the walking skeleton before it ships, and once at the end for the rest, including features an earlier, stopped run shipped on the same build branch (found by their `Refs: specs/NNN-slug` commit lines), leaving out any feature whose plan already records `Result: Pass`. |
 | `/potato-format-md` | Reformats Markdown files for readability without changing the content. |
 | `/potato-language` | Proofreads text and fixes its style. |
 | `/potato-improve` | For potato itself: runs the process evals in a scratch copy, tries one skill edit per round on the weakest case (failed first, else the costliest), keeps it only when the score rises over 3 runs and tokens do not (or, for a case that already passes, the score holds and tokens drop), then shows scores, tokens, time and the diff and asks before applying. `--rounds N` (default 3), `--max-cost-usd C`, `--case GLOB`. |

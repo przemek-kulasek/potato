@@ -117,8 +117,9 @@ const BUILD_SCHEMA = {
     agent_decisions: { type: 'number' },
     branch: { type: 'string' },
     evaluated: { type: 'array', items: { type: 'string' } },
+    unevaluated: { type: 'array', items: { type: 'string' } },
   },
-  required: ['action', 'folder', 'step', 'message', 'next', 'findings', 'hash', 'done', 'left', 'agent_decisions', 'branch', 'evaluated'],
+  required: ['action', 'folder', 'step', 'message', 'next', 'findings', 'hash', 'done', 'left', 'agent_decisions', 'branch', 'evaluated', 'unevaluated'],
 }
 
 function shellQuote(text) {
@@ -132,7 +133,7 @@ function buildStatusPrompt(runs, rounds, level) {
     `${BUILD} --reviews-json ${shellQuote(JSON.stringify(runs))} --rounds ${rounds}${lv}`,
     'Return the fields of the JSON it prints unchanged.',
     'If it fails or prints no JSON, return action "stop", folder "", step "", findings [], hash "", done 0, left 0,',
-    'agent_decisions 0, branch "", evaluated [], message = the error, next = "Next: fix the cause and run /potato:flow again".',
+    'agent_decisions 0, branch "", evaluated [], unevaluated [], message = the error, next = "Next: fix the cause and run /potato:flow again".',
   ].join('\n')
 }
 
@@ -190,8 +191,13 @@ async function build(rounds, level) {
   const shipped = []
   const evaluated = new Set()
   const started = {}
-  // Leave out folders evaluated in this run and those whose plan.md already records a passing evaluation.
-  const toEvaluate = () => shipped.filter((f) => !evaluated.has(f) && !((last && last.evaluated) || []).includes(f))
+  // This run's shipped features plus those an earlier, stopped run shipped on this branch without evaluating;
+  // leave out folders evaluated in this run and those whose plan.md already records a passing evaluation.
+  const toEvaluate = () => {
+    const passed = (last && last.evaluated) || []
+    const earlier = (last && last.unevaluated) || []
+    return [...new Set([...earlier, ...shipped])].filter((f) => !evaluated.has(f) && !passed.includes(f))
+  }
   const stopEnd = (message, next) => {
     if (last) log(summary(last, steps))
     if (toEvaluate().length) return finalEvaluate(toEvaluate(), { message, next })
