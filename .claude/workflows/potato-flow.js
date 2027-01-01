@@ -77,11 +77,21 @@ function statusPrompt(folder, reviews, rounds) {
 }
 
 // A command run in the background ends the agent's turn, and the agent is then forced to return before the result.
+// So a run longer than the Bash timeout is detached by the shell and waited for in the foreground.
 const FOREGROUND = [
-  '- Run every command in the foreground, long checks (test suites, coverage, Lighthouse) included, with the Bash timeout',
-  '  set to 600000 ms; never use run_in_background and never end your turn while a command runs. If one run needs longer,',
-  '  split it (for example one test project at a time) and run each part in the foreground.',
+  '- Run commands in the foreground with the Bash timeout set to 600000 ms; never use run_in_background and never end',
+  '  your turn while a command runs. For a run that may take longer, start it detached (`nohup <command> > <log> 2>&1 & echo $!`)',
+  '  and wait with repeated `timeout 590 tail --pid=<pid> -f /dev/null` calls until it exits. Never split, kill or',
+  '  restart a run that is still working.',
 ]
+
+// The full suite is slow: every step runs only the tests of its change, and the whole suite runs once at the end.
+const TARGETED_TESTS = [
+  '- Run only the tests for what this change touches (filter by test class or project). Never run the full test suite,',
+  '  end-to-end tests of untouched areas or coverage, even when a skill, a plan or CLAUDE.md asks for it:',
+]
+const SUITE_IN_BUILD = [...TARGETED_TESTS, '  the workflow runs the full suite once, after the last feature.']
+const SUITE_AT_SHIP = [...TARGETED_TESTS, '  potato:ship runs the full suite once, before the commit.']
 
 function stepPrompt(step, folder, level = null) {
   const arg = level ? `${folder} level ${level}` : folder
@@ -95,6 +105,7 @@ function stepPrompt(step, folder, level = null) {
     '- If the skill needs an answer from the user (for example a check still fails after 3 attempts, or a risky action),',
     '  stop and return status "question" with the question.',
     '- If you cannot finish for another reason, return status "failed" with the cause as summary.',
+    ...SUITE_AT_SHIP,
     ...FOREGROUND,
     '- Never commit, push or open a pull request.',
     'When the skill has finished, return status "done" with a one-line summary.',
@@ -151,6 +162,7 @@ function buildStepPrompt(step, folder, level, branch) {
     '  (deleting data, a migration, an external service, a new dependency the plan did not name), a check that',
     '  still fails after 3 real attempts, or a question that the files do not settle. Put the question in "question".',
     '- If you cannot finish for another reason, return status "failed" with the cause as summary.',
+    ...SUITE_IN_BUILD,
     ...FOREGROUND,
     step === 'ship'
       ? `- Commit only as potato-ship says at this level: one commit, on the current branch, or on ${branch || 'the build branch'} when the current branch is the default branch. Never push, merge or open a pull request.`
@@ -200,7 +212,8 @@ async function build(rounds, level) {
   }
   const stopEnd = (message, next) => {
     if (last) log(summary(last, steps))
-    if (toEvaluate().length) return finalEvaluate(toEvaluate(), { message, next })
+    // No full suite here: the stopped feature may have left unfinished work in the tree.
+    if (toEvaluate().length) return finalCheck(toEvaluate(), { message, next }, false)
     end(message, next)
   }
   while (true) {
@@ -214,7 +227,8 @@ async function build(rounds, level) {
     }
     if (st.action !== 'run') {
       log(summary(st, steps))
-      if (toEvaluate().length) return finalEvaluate(toEvaluate(), st)
+      const finished = st.left === 0 && (shipped.length > 0 || (st.unevaluated || []).length > 0)
+      if (finished || toEvaluate().length) return finalCheck(toEvaluate(), st, finished)
       return end(st.message, st.next, st.findings)
     }
     const { folder, step } = st
@@ -250,20 +264,30 @@ async function build(rounds, level) {
   }
 }
 
-// One evaluate agent for every feature this run shipped, instead of one per feature.
-async function finalEvaluate(folders, st) {
-  const res = await agent([
-    `Use the Skill tool to run the skill "potato-evaluate" once for each of these folders, in order: ${folders.join(', ')}.`,
+// One agent at the end: the full test suite (once, when the build finished) and one evaluation of every
+// feature this run shipped, instead of one per feature.
+async function finalCheck(folders, st, fullSuite) {
+  const suite = fullSuite ? [
+    `First run the project's full test suite once (CLAUDE.md names the command), with every long check it lists for tests.`,
+    'If something fails, fix the root cause, never by weakening a test, and rerun only the failed tests until they pass.',
+    `Commit such fixes, and nothing else, as one "fix:" commit on ${st.branch || 'the build branch'}.`,
+  ] : []
+  const evaluation = folders.length ? [
+    `${fullSuite ? 'Then use' : 'Use'} the Skill tool to run the skill "potato:evaluate" once for each of these folders, in order: ${folders.join(', ')}.`,
     'Pass the argument "<folder> level 3" each time. Start the app once and reuse it across folders when you can.',
-    'No user is present: never ask anything; pick the recommended option and log it as decided by agent.',
     'For each folder whose evaluation fails, change the Status line of its spec.md from Done back to Approved (drop the "· Done: <date>" part), so the next /potato-flow run fixes it.',
-    'Never commit, push, merge or open a pull request.',
+  ] : []
+  const res = await agent([
+    ...suite,
+    ...evaluation,
+    'No user is present: never ask anything; pick the recommended option and log it as decided by agent.',
+    `${fullSuite ? 'Apart from that commit, never' : 'Never'} commit, push, merge or open a pull request.`,
     ...FOREGROUND,
-    'Return status "done" with a one-line summary and "failed" = the folders whose evaluation failed (empty when all passed), or status "failed" with the cause.',
-  ].join('\n'), { label: 'final evaluate', phase: PHASES.evaluate, model: STEP_MODEL.evaluate, schema: FINAL_SCHEMA })
-  if (!res) return end('The final evaluation was stopped.', 'Next: /potato-flow to run it again')
-  log(`final evaluate: ${res.status}${res.summary ? ` ${res.summary}` : ''}`)
-  if (res.status !== 'done') log('Next: /potato-flow to run the final evaluation again')
+    'Return status "done" with a one-line summary and "failed" = the folders whose evaluation failed (empty when all passed), or status "failed" with the cause (also when the full suite still fails).',
+  ].join('\n'), { label: 'final check', phase: PHASES.evaluate, model: fullSuite ? undefined : STEP_MODEL.evaluate, schema: FINAL_SCHEMA })
+  if (!res) return end('The final check was stopped.', 'Next: /potato-flow to run it again')
+  log(`final check: ${res.status}${res.summary ? ` ${res.summary}` : ''}`)
+  if (res.status !== 'done') log('Next: /potato-flow to run the final check again')
   else if (res.failed && res.failed.length) log(`Failed evaluations (reopened, new plan steps): ${res.failed.join(', ')}. /potato-flow fixes them.`)
   return end(st.message, st.next)
 }

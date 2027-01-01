@@ -21,6 +21,7 @@ Decide HOW to build the approved spec and write it down so any fresh session can
    - Approach: the design and why, in a few sentences.
    - Steps: small, ordered, each keeps the code working, each with `covers R#` and a `check:` command. Tests come with or before the code they test.
    - Validation: exact commands and expected output that prove the spec end to end.
+   - Step checks and Validation run only the tests for what changes (a filter by test class or project), or a build or search when no test applies. Never list the full test suite: it runs once, at the end.
 5. **Ask** only real HOW choices the code and spec don't settle (one `AskUserQuestion`, max 4, recommended option first). Log each answer in the Decision log with the reason. Level 1: ask every HOW choice you found, even ones you would decide yourself. Level 3-4: don't ask; pick the recommended option and log it as decided by agent at level L. Never reopen WHAT: if the spec looks wrong, say so and point to `/potato-spec specs/NNN-slug`.
 6. **Coverage.** Every `R#` in `spec.md` appears in at least one step. Fix gaps before showing the plan.
 7. **Approve.** Show the steps (one line each) and the path. One `AskUserQuestion`: `Approve` / `Changes`.

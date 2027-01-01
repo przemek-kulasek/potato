@@ -21,7 +21,7 @@ Fix one problem at its root, with a test that proves it. Light on paperwork, str
 6. **Fix.**
    1. Write the test and run it: it must fail for the reason in Cause.
    2. Fix the root cause, not the symptom. Smallest change that does it.
-   3. Run the test (must pass), then the full test suite (nothing else may break).
+   3. Run the test (must pass), then the tests for the area you changed (nothing else may break). Not the full suite: potato-ship runs it once, before the commit.
 7. **Evidence.** Fill in Change and Evidence with the commands you ran and their real output.
 8. Reply in max 3 lines: cause, change, evidence. End with `Next: /potato specs/NNN-fix-slug` (for a risky fix, say `/potato-review specs/NNN-fix-slug` comes first: security, data, many callers).
 

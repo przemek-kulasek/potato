@@ -18,10 +18,10 @@ Build what the approved plan says, check each step, and prove the spec is met. W
 3. **Branch.** On the default branch, create the branch the argument names with `branch <name>`, else `feat/NNN-slug` (level 1-2) or `build/<slug>` (level 3-4, slug = the spec folder name); if it exists, switch to it. On another branch, keep it. Never commit to the default branch unless the user said so.
 4. **Each open step**, in order:
    1. Implement it, following the plan and the repo's conventions.
-   2. Run its `check:` command. Fix until it passes.
+   2. Run its `check:` command. Fix until it passes. A check that would run the full test suite: run only the tests for what the step changed.
    3. Tick it (`- [x]`) and add a Progress line: `<YYYY-MM-DD HH:MM> S#: done, <check> passed`.
    4. Choices the plan didn't settle go in the Decision log, surprises in Surprises, each with the reason.
-5. **Validate.** Run every Validation command. Then go through `spec.md`: each `R#` and `SC#` needs evidence (a test name or a command with its result). Fix gaps.
+5. **Validate.** Run every Validation command except the full test suite (the whole test command with no filter, end-to-end tests and coverage included): in its place run only the tests for what the change touches. The full suite runs once, at the end (potato-ship, or the flow after its last feature). Then go through `spec.md`: each `R#` and `SC#` needs evidence (a test name or a command with its result). Fix gaps.
 6. **Outcome.** Fill in Outcome in `plan.md`: what was delivered, a table `requirement | evidence | result`, and anything left.
 7. Reply in max 5 lines: done or not, pass count (e.g. `R: 7/7, SC: 2/2`), anything left, the changed files count, and `Next: /potato specs/NNN-slug (fresh session recommended)`. Don't commit.
 

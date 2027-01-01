@@ -29,7 +29,7 @@ Status: Draft · Created: <YYYY-MM-DD>
 
 ## Evidence
 
-<!-- Commands and their actual output after the fix: the test above and the full suite. -->
+<!-- Commands and their actual output after the fix: the test above and the tests of the changed area. -->
 - `<command>` → <result>
 
 ## Decisions

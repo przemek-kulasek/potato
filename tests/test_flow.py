@@ -58,7 +58,7 @@ class BuildModeTest(unittest.TestCase):
     def test_final_evaluation_skips_features_evaluated_in_this_run(self):
         out = self.run_flow([status(folder=SK, step="evaluate"), status(folder=SK, step="ship"),
                              status(folder=LN, step="ship", done=1, left=1), FINISHED])
-        final = self.call(out, "final evaluate")["prompt"]
+        final = self.call(out, "final check")["prompt"]
         self.assertIn(LN, final)
         self.assertNotIn(SK, final)
 
@@ -66,23 +66,39 @@ class BuildModeTest(unittest.TestCase):
         out = self.run_flow([status(folder=SK, step="ship", evaluated=[SK]),
                              status(folder=LN, step="ship", done=1, left=1, evaluated=[SK]),
                              {**FINISHED, "evaluated": [SK]}])
-        final = self.call(out, "final evaluate")["prompt"]
+        final = self.call(out, "final check")["prompt"]
         self.assertIn(LN, final)
         self.assertNotIn(SK, final)
 
     def test_final_evaluation_covers_features_an_earlier_run_shipped_without_evaluating(self):
         out = self.run_flow([status(folder=LN, step="ship", done=1, left=1, unevaluated=[SK]),
                              {**FINISHED, "unevaluated": [SK]}])
-        final = self.call(out, "final evaluate")["prompt"]
+        final = self.call(out, "final check")["prompt"]
         self.assertIn(f"{SK}, {LN}", final)
 
     def test_finished_build_still_evaluates_earlier_unevaluated_features(self):
         out = self.run_flow([{**FINISHED, "unevaluated": [SK, LN]}])
-        self.assertIn(f"{SK}, {LN}", self.call(out, "final evaluate")["prompt"])
+        self.assertIn(f"{SK}, {LN}", self.call(out, "final check")["prompt"])
 
-    def test_no_final_evaluation_when_everything_was_evaluated(self):
+    def test_full_suite_runs_once_at_the_end_when_everything_was_evaluated(self):
         out = self.run_flow([status(folder=SK, step="evaluate"), status(folder=SK, step="ship"), FINISHED])
-        self.assertNotIn("final evaluate", [c["label"] for c in out["calls"]])
+        final = [c["prompt"] for c in out["calls"] if c["label"] == "final check"]
+        self.assertEqual(len(final), 1)
+        self.assertIn("full test suite once", final[0])
+        self.assertNotIn("potato:evaluate", final[0])
+
+    def test_steps_run_only_the_tests_of_their_change(self):
+        steps = ("plan", "implement", "review", "ship")
+        out = self.run_flow([status(folder=SK, step=s) for s in steps] + [FINISHED])
+        for step in steps:
+            self.assertIn("Never run the full test suite", self.call(out, f"{SK} {step}")["prompt"], step)
+
+    def test_an_unfinished_build_does_not_run_the_full_suite(self):
+        out = self.run_flow([status(folder=LN, step="ship", done=1, left=1),
+                             status(folder=SK, step="implement")],
+                            steps={f"{SK} implement": {"status": "failed", "summary": "x"}})
+        final = self.call(out, "final check")["prompt"]
+        self.assertNotIn("full test suite once", final)
 
     def test_logs_tokens_per_shipped_feature_and_in_total(self):
         out = self.run_flow([status(folder=SK, step="implement"), status(folder=SK, step="ship"), FINISHED])
